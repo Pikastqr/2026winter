@@ -13,11 +13,13 @@ namespace DoubleMouse
         public bool Connected;
         public float DeltaX;
         public float DeltaY;
+        public int ButtonMask;
         public bool LeftDown;
         public bool RightDown;
         public bool LeftClickedThisFrame;
         public bool RightClickedThisFrame;
         public bool AnyClickedThisFrame => LeftClickedThisFrame || RightClickedThisFrame;
+        public bool AnyButtonDown => ButtonMask != 0 || LeftDown || RightDown || AnyClickedThisFrame;
         public float MovedMagnitude;
     }
 
@@ -205,6 +207,7 @@ namespace DoubleMouse
                     Connected = connected,
                     DeltaX = fdx,
                     DeltaY = fdy,
+                    ButtonMask = buttonMask,
                     LeftDown = (buttonMask & 1) != 0,
                     RightDown = (buttonMask & 2) != 0,
                     LeftClickedThisFrame = leftClicks > 0,

@@ -101,8 +101,12 @@ static CFRunLoopSourceRef g_eventTapSource = NULL;
 static int g_eventTapActive = 0;
 static int g_extLeftBudget = 0;
 static double g_lastExtLeftTime = -100.0;
+static int g_extLeftUpBudget = 0;
+static double g_lastExtLeftUpTime = -100.0;
 static int g_extRightBudget = 0;
 static double g_lastExtRightTime = -100.0;
+static int g_extRightUpBudget = 0;
+static double g_lastExtRightUpTime = -100.0;
 
 static int is_trackpad_name(const char* name) {
     return (name && strstr(name, "Trackpad") != NULL) ? 1 : 0;
@@ -290,6 +294,21 @@ static void input_value_callback(void* context, IOReturn result, void* sender, I
                             g_lastExtRightTime = now;
                         }
                     }
+                } else if ((usage == 1 || usage == 2) && prevDown && !nowDown && !is_trackpad_name(slot->name)) {
+                    double now = CFAbsoluteTimeGetCurrent();
+                    if (usage == 1) {
+                        if ((now - g_lastExtLeftUpTime) > 0.15) {
+                            g_extLeftUpBudget = 0;
+                        }
+                        g_extLeftUpBudget += 1;
+                        g_lastExtLeftUpTime = now;
+                    } else {
+                        if ((now - g_lastExtRightUpTime) > 0.15) {
+                            g_extRightUpBudget = 0;
+                        }
+                        g_extRightUpBudget += 1;
+                        g_lastExtRightUpTime = now;
+                    }
                 }
             }
         }
@@ -427,12 +446,19 @@ static void mt_start(void) {
     }
 
     CFIndex count = CFArrayGetCount(g_mtDevices);
+    int startedAny = 0;
     for (CFIndex i = 0; i < count; i++) {
         void* dev = (void*)CFArrayGetValueAtIndex(g_mtDevices, i);
         if (dev) {
             g_mtRegister(dev, mt_contact_callback);
             g_mtDeviceStart(dev, 0);
+            startedAny = 1;
         }
+    }
+    if (startedAny) {
+        pthread_mutex_lock(&g_mutex);
+        find_or_create_trackpad_slot_locked();
+        pthread_mutex_unlock(&g_mutex);
     }
 }
 
@@ -489,10 +515,16 @@ static CGEventRef cg_event_callback(CGEventTapProxy proxy, CGEventType type, CGE
         }
         pthread_mutex_unlock(&g_mutex);
     } else if (type == kCGEventLeftMouseUp) {
+        double now = CFAbsoluteTimeGetCurrent();
         pthread_mutex_lock(&g_mutex);
-        int idx = find_or_create_trackpad_slot_locked();
-        if (idx >= 0) {
-            g_mice[idx].buttonMask &= ~1;
+        if (g_extLeftUpBudget > 0 && (now - g_lastExtLeftUpTime) <= 0.15) {
+            g_extLeftUpBudget -= 1;
+        } else {
+            g_extLeftUpBudget = 0;
+            int idx = find_or_create_trackpad_slot_locked();
+            if (idx >= 0) {
+                g_mice[idx].buttonMask &= ~1;
+            }
         }
         pthread_mutex_unlock(&g_mutex);
     } else if (type == kCGEventRightMouseDown) {
@@ -512,10 +544,16 @@ static CGEventRef cg_event_callback(CGEventTapProxy proxy, CGEventType type, CGE
         }
         pthread_mutex_unlock(&g_mutex);
     } else if (type == kCGEventRightMouseUp) {
+        double now = CFAbsoluteTimeGetCurrent();
         pthread_mutex_lock(&g_mutex);
-        int idx = find_or_create_trackpad_slot_locked();
-        if (idx >= 0) {
-            g_mice[idx].buttonMask &= ~2;
+        if (g_extRightUpBudget > 0 && (now - g_lastExtRightUpTime) <= 0.15) {
+            g_extRightUpBudget -= 1;
+        } else {
+            g_extRightUpBudget = 0;
+            int idx = find_or_create_trackpad_slot_locked();
+            if (idx >= 0) {
+                g_mice[idx].buttonMask &= ~2;
+            }
         }
         pthread_mutex_unlock(&g_mutex);
     }
@@ -652,8 +690,12 @@ void dm_shutdown(void) {
     g_lastHidTrackpadRightTime = -100.0;
     g_extLeftBudget = 0;
     g_lastExtLeftTime = -100.0;
+    g_extLeftUpBudget = 0;
+    g_lastExtLeftUpTime = -100.0;
     g_extRightBudget = 0;
     g_lastExtRightTime = -100.0;
+    g_extRightUpBudget = 0;
+    g_lastExtRightUpTime = -100.0;
     g_eventTapActive = 0;
     pthread_mutex_unlock(&g_mutex);
 }

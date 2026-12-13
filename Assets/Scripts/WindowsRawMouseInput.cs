@@ -46,6 +46,12 @@ namespace DoubleMouse
         private const ushort RI_MOUSE_LEFT_BUTTON_UP = 0x0002;
         private const ushort RI_MOUSE_RIGHT_BUTTON_DOWN = 0x0004;
         private const ushort RI_MOUSE_RIGHT_BUTTON_UP = 0x0008;
+        private const ushort RI_MOUSE_MIDDLE_BUTTON_DOWN = 0x0010;
+        private const ushort RI_MOUSE_MIDDLE_BUTTON_UP = 0x0020;
+        private const ushort RI_MOUSE_BUTTON_4_DOWN = 0x0040;
+        private const ushort RI_MOUSE_BUTTON_4_UP = 0x0080;
+        private const ushort RI_MOUSE_BUTTON_5_DOWN = 0x0100;
+        private const ushort RI_MOUSE_BUTTON_5_UP = 0x0200;
 
         private static readonly IntPtr HWND_MESSAGE = new IntPtr(-3);
         private static readonly IntPtr HKEY_LOCAL_MACHINE = new IntPtr(unchecked((int)0x80000002));
@@ -547,6 +553,12 @@ namespace DoubleMouse
                 {
                     slot.ButtonMask &= ~2;
                 }
+                if ((bf & RI_MOUSE_MIDDLE_BUTTON_DOWN) != 0) slot.ButtonMask |= 4;
+                if ((bf & RI_MOUSE_MIDDLE_BUTTON_UP) != 0) slot.ButtonMask &= ~4;
+                if ((bf & RI_MOUSE_BUTTON_4_DOWN) != 0) slot.ButtonMask |= 8;
+                if ((bf & RI_MOUSE_BUTTON_4_UP) != 0) slot.ButtonMask &= ~8;
+                if ((bf & RI_MOUSE_BUTTON_5_DOWN) != 0) slot.ButtonMask |= 16;
+                if ((bf & RI_MOUSE_BUTTON_5_UP) != 0) slot.ButtonMask &= ~16;
             }
         }
 

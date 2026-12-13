@@ -59,6 +59,7 @@ namespace DoubleMouse
         private ScreenState _screen = ScreenState.Title;
         private ModalType _modal = ModalType.None;
         private CaptureTarget _captureTarget = CaptureTarget.None;
+        private float _captureIgnoreTimer = 0f;
 
         private Font _uiFont;
         private Sprite _crosshairSprite;
@@ -94,6 +95,7 @@ namespace DoubleMouse
         private GameObject _titlePermWarningBox;
         private float _lastTitleLeftClickTime = -10f;
         private float _lastTitleRightClickTime = -10f;
+        private float _titleSimCooldown = 0f;
 
         // Song Select UI & state
         private List<SongMetadata> _songs = new List<SongMetadata>();
@@ -233,6 +235,8 @@ namespace DoubleMouse
 
             MultiMouseInput.Initialize();
             SetScreen(ScreenState.Title);
+            // Open mouse recognition settings modal immediately on game startup
+            OpenModal(ModalType.MouseAssign, false);
         }
 
         private void OnDestroy()
@@ -291,6 +295,11 @@ namespace DoubleMouse
                 HandleEscape();
             }
 
+            if (_modal != ModalType.None)
+            {
+                UpdateModal();
+            }
+
             switch (_screen)
             {
                 case ScreenState.Title:
@@ -299,10 +308,6 @@ namespace DoubleMouse
 
                 case ScreenState.SongSelect:
                     UpdateSongSelectScreen();
-                    if (_modal != ModalType.None)
-                    {
-                        UpdateModal();
-                    }
                     break;
 
                 case ScreenState.Playing:
@@ -484,14 +489,26 @@ namespace DoubleMouse
             underline.rectTransform.sizeDelta = new Vector2(286f, 3f);
             underline.raycastTarget = false;
 
+            var titleMouseBtn = CreateStyledButton(
+                "TitleMouseSettingsBtn",
+                _titlePanel.transform,
+                "マウス設定",
+                new Vector2(790f, -465f),
+                new Vector2(210f, 56f),
+                new Color32(54, 58, 78, 235),
+                Color.white,
+                22
+            );
+            titleMouseBtn.onClick.AddListener(() => OpenModal(ModalType.MouseAssign));
+
             _titleHintStatusText = CreateText(
                 "TitleMouseStatus",
                 _titlePanel.transform,
                 "",
                 new Vector2(0f, -475f),
-                new Vector2(1400f, 40f),
+                new Vector2(1240f, 40f),
                 20,
-                new Color(1f, 1f, 1f, 0.45f),
+                new Color(1f, 1f, 1f, 0.55f),
                 FontStyle.Normal,
                 TextAnchor.MiddleCenter
             );
@@ -503,20 +520,34 @@ namespace DoubleMouse
         {
             if (_titlePermWarningBox != null)
             {
-                _titlePermWarningBox.SetActive(!MultiMouseInput.HasPermission);
+                _titlePermWarningBox.SetActive(!MultiMouseInput.HasPermission && _modal == ModalType.None);
             }
 
             int conn = MultiMouseInput.ConnectedCount;
             if (_titleHintStatusText != null)
             {
+                string leftLabel = MultiMouseInput.GetDeviceLabel(MultiMouseInput.LeftDeviceId);
+                string rightLabel = MultiMouseInput.GetDeviceLabel(MultiMouseInput.RightDeviceId);
                 if (conn >= 2)
                 {
-                    _titleHintStatusText.text = $"マウス {conn}台 認識中 — 左右のマウスを同時にクリックしてください";
+                    _titleHintStatusText.text = $"左: {leftLabel}  /  右: {rightLabel}  — 左右マウスのいずれかのボタン同時押しでスタート";
                 }
                 else
                 {
-                    _titleHintStatusText.text = $"マウス {conn}台 認識中 — 左右クリック同時押し（または Start クリック / Space）でも開始できます";
+                    _titleHintStatusText.text = $"マウス {conn}台 認識中 — 左右ボタン同時押し（または Start クリック / Space）でも開始できます";
                 }
+            }
+
+            // Do not trigger simultaneous start while a settings modal is open
+            if (_modal != ModalType.None)
+            {
+                return;
+            }
+
+            if (_titleSimCooldown > 0f)
+            {
+                _titleSimCooldown -= Time.unscaledDeltaTime;
+                return;
             }
 
             float now = Time.unscaledTime;
@@ -525,29 +556,43 @@ namespace DoubleMouse
 
             if (hasLeft && hasRight && MultiMouseInput.LeftDeviceId != MultiMouseInput.RightDeviceId)
             {
-                if (left.AnyClickedThisFrame) _lastTitleLeftClickTime = now;
-                if (right.AnyClickedThisFrame) _lastTitleRightClickTime = now;
+                if (left.AnyButtonDown) _lastTitleLeftClickTime = now;
+                if (right.AnyButtonDown) _lastTitleRightClickTime = now;
 
-                bool bothRecent = Mathf.Abs(_lastTitleLeftClickTime - _lastTitleRightClickTime) <= 0.34f
-                    && (now - Mathf.Min(_lastTitleLeftClickTime, _lastTitleRightClickTime)) <= 0.34f;
-                bool heldPlusClick = ((left.LeftDown || left.RightDown) && right.AnyClickedThisFrame)
-                    || ((right.LeftDown || right.RightDown) && left.AnyClickedThisFrame);
+                bool leftPressed = left.AnyButtonDown || (now - _lastTitleLeftClickTime) <= 0.28f;
+                bool rightPressed = right.AnyButtonDown || (now - _lastTitleRightClickTime) <= 0.28f;
 
-                if (bothRecent || heldPlusClick)
+                if (leftPressed && rightPressed)
                 {
                     ProceedFromTitle();
                     return;
                 }
             }
-            else if (hasLeft)
+
+            // Also check if any two distinct connected mouse devices currently have any button pressed simultaneously
+            var allDevices = MultiMouseInput.Devices;
+            int activePressedDevices = 0;
+            for (int i = 0; i < allDevices.Count; i++)
             {
-                // Single-mouse fallback: simultaneous left + right button click
-                if (left.LeftClickedThisFrame) _lastTitleLeftClickTime = now;
-                if (left.RightClickedThisFrame) _lastTitleRightClickTime = now;
+                if (allDevices[i].Connected && allDevices[i].AnyButtonDown)
+                {
+                    activePressedDevices++;
+                }
+            }
+            if (activePressedDevices >= 2)
+            {
+                ProceedFromTitle();
+                return;
+            }
+
+            if (conn < 2 && hasLeft)
+            {
+                // Single-mouse fallback: simultaneous left + right button press on the single mouse
+                if (left.LeftDown || left.LeftClickedThisFrame) _lastTitleLeftClickTime = now;
+                if (left.RightDown || left.RightClickedThisFrame) _lastTitleRightClickTime = now;
 
                 bool bothButtons = (left.LeftDown && left.RightDown)
-                    || (Mathf.Abs(_lastTitleLeftClickTime - _lastTitleRightClickTime) <= 0.34f
-                        && (now - Mathf.Min(_lastTitleLeftClickTime, _lastTitleRightClickTime)) <= 0.34f);
+                    || ((now - _lastTitleLeftClickTime) <= 0.28f && (now - _lastTitleRightClickTime) <= 0.28f);
                 if (bothButtons)
                 {
                     ProceedFromTitle();
@@ -966,6 +1011,7 @@ namespace DoubleMouse
             assignLeftBtn.onClick.AddListener(() =>
             {
                 _captureTarget = CaptureTarget.Left;
+                _captureIgnoreTimer = 0.18f;
                 RefreshMouseAssignModalUI();
             });
 
@@ -981,6 +1027,7 @@ namespace DoubleMouse
             assignRightBtn.onClick.AddListener(() =>
             {
                 _captureTarget = CaptureTarget.Right;
+                _captureIgnoreTimer = 0.18f;
                 RefreshMouseAssignModalUI();
             });
 
@@ -1105,11 +1152,11 @@ namespace DoubleMouse
             return cardImg.gameObject;
         }
 
-        private void OpenModal(ModalType type)
+        private void OpenModal(ModalType type, bool playSfx = true)
         {
             _modal = type;
             _captureTarget = CaptureTarget.None;
-            PlayClickSfx();
+            if (playSfx) PlayClickSfx();
 
             _modalOverlayPanel.SetActive(type != ModalType.None);
             _mouseAssignCard.SetActive(type == ModalType.MouseAssign);
@@ -1138,6 +1185,9 @@ namespace DoubleMouse
         {
             _captureTarget = CaptureTarget.None;
             _modal = ModalType.None;
+            _lastTitleLeftClickTime = -10f;
+            _lastTitleRightClickTime = -10f;
+            _titleSimCooldown = 0.25f;
             if (_modalOverlayPanel != null) _modalOverlayPanel.SetActive(false);
         }
 
@@ -1147,46 +1197,53 @@ namespace DoubleMouse
 
             if (_captureTarget != CaptureTarget.None)
             {
-                var devices = MultiMouseInput.Devices;
-                int capturedId = 0;
-                float bestMove = 18f;
-
-                for (int i = 0; i < devices.Count; i++)
+                if (_captureIgnoreTimer > 0f)
                 {
-                    if (!devices[i].Connected) continue;
-                    if (devices[i].AnyClickedThisFrame)
-                    {
-                        capturedId = devices[i].DeviceId;
-                        break;
-                    }
-                    if (devices[i].MovedMagnitude > bestMove)
-                    {
-                        bestMove = devices[i].MovedMagnitude;
-                        capturedId = devices[i].DeviceId;
-                    }
+                    _captureIgnoreTimer -= Time.unscaledDeltaTime;
                 }
-
-                if (capturedId > 0)
+                else
                 {
-                    if (_captureTarget == CaptureTarget.Left)
+                    var devices = MultiMouseInput.Devices;
+                    int capturedId = 0;
+                    float bestMove = 18f;
+
+                    for (int i = 0; i < devices.Count; i++)
                     {
-                        MultiMouseInput.AssignLeft(capturedId);
+                        if (!devices[i].Connected) continue;
+                        if (devices[i].AnyClickedThisFrame)
+                        {
+                            capturedId = devices[i].DeviceId;
+                            break;
+                        }
+                        if (devices[i].MovedMagnitude > bestMove)
+                        {
+                            bestMove = devices[i].MovedMagnitude;
+                            capturedId = devices[i].DeviceId;
+                        }
                     }
-                    else
+
+                    if (capturedId > 0)
                     {
-                        MultiMouseInput.AssignRight(capturedId);
+                        if (_captureTarget == CaptureTarget.Left)
+                        {
+                            MultiMouseInput.AssignLeft(capturedId);
+                        }
+                        else
+                        {
+                            MultiMouseInput.AssignRight(capturedId);
+                        }
+                        _captureTarget = CaptureTarget.None;
+                        PlayClickSfx();
+                        RefreshMouseAssignModalUI();
                     }
-                    _captureTarget = CaptureTarget.None;
-                    PlayClickSfx();
-                    RefreshMouseAssignModalUI();
                 }
             }
 
-            if (MultiMouseInput.TryGetLeftState(out var leftState) && (leftState.MovedMagnitude > 1f || leftState.AnyClickedThisFrame))
+            if (MultiMouseInput.TryGetLeftState(out var leftState) && (leftState.MovedMagnitude > 1f || leftState.AnyButtonDown))
             {
                 _leftActivityGlow = 1f;
             }
-            if (MultiMouseInput.TryGetRightState(out var rightState) && (rightState.MovedMagnitude > 1f || rightState.AnyClickedThisFrame))
+            if (MultiMouseInput.TryGetRightState(out var rightState) && (rightState.MovedMagnitude > 1f || rightState.AnyButtonDown))
             {
                 _rightActivityGlow = 1f;
             }
