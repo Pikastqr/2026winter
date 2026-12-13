@@ -57,8 +57,8 @@ namespace DoubleMouse
             switch (diff)
             {
                 case RhythmDifficulty.Stardust: return new Color32(0, 229, 255, 255);   // Cyan
-                case RhythmDifficulty.Comet: return new Color32(238, 255, 0, 255);      // Lemon Yellow
-                case RhythmDifficulty.Meteor: return new Color32(255, 28, 28, 255);     // Bright Red
+                case RhythmDifficulty.Comet: return new Color32(230, 255, 0, 255);      // Lemon Yellow
+                case RhythmDifficulty.Meteor: return new Color32(255, 26, 26, 255);     // Bright Red
                 case RhythmDifficulty.Nova: return new Color32(255, 0, 255, 255);       // Neon Magenta
                 default: return Color.white;
             }
@@ -68,10 +68,10 @@ namespace DoubleMouse
         {
             switch (diff)
             {
-                case RhythmDifficulty.Stardust: return new Color32(0, 24, 120, 255);
-                case RhythmDifficulty.Comet: return new Color32(181, 131, 0, 255);
-                case RhythmDifficulty.Meteor: return new Color32(128, 0, 0, 255);
-                case RhythmDifficulty.Nova: return new Color32(106, 0, 138, 255);
+                case RhythmDifficulty.Stardust: return new Color32(0, 40, 168, 255);
+                case RhythmDifficulty.Comet: return new Color32(166, 118, 0, 255);
+                case RhythmDifficulty.Meteor: return new Color32(138, 0, 0, 255);
+                case RhythmDifficulty.Nova: return new Color32(120, 0, 176, 255);
                 default: return Color.black;
             }
         }
@@ -80,11 +80,47 @@ namespace DoubleMouse
         {
             switch (diff)
             {
-                case RhythmDifficulty.Stardust: return new Color32(8, 24, 82, 255);
-                case RhythmDifficulty.Comet: return new Color32(78, 56, 4, 255);
-                case RhythmDifficulty.Meteor: return new Color32(78, 8, 16, 255);
-                case RhythmDifficulty.Nova: return new Color32(75, 0, 110, 255);
+                case RhythmDifficulty.Stardust: return new Color32(0, 28, 110, 255);
+                case RhythmDifficulty.Comet: return new Color32(106, 75, 0, 255);
+                case RhythmDifficulty.Meteor: return new Color32(110, 0, 12, 255);
+                case RhythmDifficulty.Nova: return new Color32(82, 0, 120, 255);
                 default: return new Color32(27, 4, 50, 255);
+            }
+        }
+
+        public static Color GetSelectDarkPanelColor(RhythmDifficulty diff)
+        {
+            switch (diff)
+            {
+                case RhythmDifficulty.Stardust: return new Color32(0, 12, 56, 255);
+                case RhythmDifficulty.Comet: return new Color32(51, 34, 0, 255);
+                case RhythmDifficulty.Meteor: return new Color32(54, 0, 6, 255);
+                case RhythmDifficulty.Nova: return new Color32(30, 0, 46, 255);
+                default: return new Color32(20, 0, 36, 255);
+            }
+        }
+
+        public static Color GetLoadingTopLeftColor(RhythmDifficulty diff)
+        {
+            switch (diff)
+            {
+                case RhythmDifficulty.Stardust: return new Color32(0, 156, 230, 255);
+                case RhythmDifficulty.Comet: return new Color32(200, 168, 0, 255);
+                case RhythmDifficulty.Meteor: return new Color32(214, 24, 40, 255);
+                case RhythmDifficulty.Nova: return new Color32(184, 0, 220, 255);
+                default: return new Color32(184, 0, 220, 255);
+            }
+        }
+
+        public static Color GetLoadingBottomRightColor(RhythmDifficulty diff)
+        {
+            switch (diff)
+            {
+                case RhythmDifficulty.Stardust: return new Color32(0, 56, 158, 255);
+                case RhythmDifficulty.Comet: return new Color32(122, 86, 0, 255);
+                case RhythmDifficulty.Meteor: return new Color32(122, 0, 16, 255);
+                case RhythmDifficulty.Nova: return new Color32(100, 0, 148, 255);
+                default: return new Color32(100, 0, 148, 255);
             }
         }
 

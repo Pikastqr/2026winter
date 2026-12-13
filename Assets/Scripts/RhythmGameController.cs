@@ -102,10 +102,10 @@ namespace DoubleMouse
 
         // Playfield palette
         private static readonly Color PlayfieldBlack = Color.black;
-        private static readonly Color NeonMagenta = new Color32(255, 0, 204, 255);
+        private static readonly Color NeonMagenta = new Color32(255, 0, 255, 255);
         private static readonly Color CyanNoteColor = new Color32(0, 240, 255, 255);
         private static readonly Color YellowNoteColor = new Color32(255, 232, 0, 255);
-        private static readonly Color BlueCursorColor = new Color32(46, 155, 255, 255);
+        private static readonly Color BlueCursorColor = new Color32(0, 232, 255, 255);
         private static readonly Color OrangeCursorColor = new Color32(255, 145, 36, 255);
 
         private static readonly Color PerfectColor = new Color32(255, 240, 90, 255);
@@ -225,12 +225,12 @@ namespace DoubleMouse
             _popClip = popClip;
             _finishClip = finishClip;
 
-            _thickRingSprite = ProceduralSprites.CreateThickRingSprite(160, 0.255f, 0.455f);
-            _thinRingSprite = ProceduralSprites.CreateThinRingSprite(160);
-            _hollowStarSprite = ProceduralSprites.CreateHollowStarSprite(256);
-            _triangleSprite = ProceduralSprites.CreateTriangleSprite(96);
-            _cornerTriangleSprite = ProceduralSprites.CreateCornerTriangleSprite(128);
-            _capsuleSprite = ProceduralSprites.CreateCapsuleSprite(128);
+            _thickRingSprite = ProceduralSprites.CreateThickRingSprite(256, 0.255f, 0.455f);
+            _thinRingSprite = ProceduralSprites.CreateThinRingSprite(256);
+            _hollowStarSprite = ProceduralSprites.CreateHollowStarSprite(512);
+            _triangleSprite = ProceduralSprites.CreateTriangleSprite(192);
+            _cornerTriangleSprite = ProceduralSprites.CreateCornerTriangleSprite(256);
+            _capsuleSprite = ProceduralSprites.CreateCapsuleSprite(256);
             _critClip = ProceduralSprites.CreateCritSound();
 
             BuildPlayfield();
@@ -263,34 +263,34 @@ namespace DoubleMouse
             var blueCrossImg = CreateImage("BlueCrosshair", _panel.transform, _crosshairSprite, BlueCursorColor);
             blueCrossImg.raycastTarget = false;
             _blueCrosshair = blueCrossImg.rectTransform;
-            _blueCrosshair.sizeDelta = new Vector2(68f, 68f);
+            _blueCrosshair.sizeDelta = new Vector2(96f, 96f);
 
             var orangeCrossImg = CreateImage("OrangeCrosshair", _panel.transform, _crosshairSprite, OrangeCursorColor);
             orangeCrossImg.raycastTarget = false;
             _orangeCrosshair = orangeCrossImg.rectTransform;
-            _orangeCrosshair.sizeDelta = new Vector2(68f, 68f);
+            _orangeCrosshair.sizeDelta = new Vector2(96f, 96f);
 
-            // Neon magenta border (18px) + corner triangles
-            CreateBorderEdge("BorderTop", 0f, 1f, 1f, 1f, new Vector2(0f, -9f), new Vector2(0f, 18f));
-            CreateBorderEdge("BorderBottom", 0f, 0f, 1f, 0f, new Vector2(0f, 9f), new Vector2(0f, 18f));
-            CreateBorderEdge("BorderLeft", 0f, 0f, 0f, 1f, new Vector2(9f, 0f), new Vector2(18f, 0f));
-            CreateBorderEdge("BorderRight", 1f, 0f, 1f, 1f, new Vector2(-9f, 0f), new Vector2(18f, 0f));
+            // Neon magenta border (24px) + corner triangles
+            CreateBorderEdge("BorderTop", 0f, 1f, 1f, 1f, new Vector2(0f, -12f), new Vector2(0f, 24f));
+            CreateBorderEdge("BorderBottom", 0f, 0f, 1f, 0f, new Vector2(0f, 12f), new Vector2(0f, 24f));
+            CreateBorderEdge("BorderLeft", 0f, 0f, 0f, 1f, new Vector2(12f, 0f), new Vector2(24f, 0f));
+            CreateBorderEdge("BorderRight", 1f, 0f, 1f, 1f, new Vector2(-12f, 0f), new Vector2(24f, 0f));
 
             var blTri = CreateImage("CornerBL", _panel.transform, _cornerTriangleSprite, NeonMagenta);
             blTri.raycastTarget = false;
             blTri.rectTransform.anchorMin = Vector2.zero;
             blTri.rectTransform.anchorMax = Vector2.zero;
             blTri.rectTransform.pivot = Vector2.zero;
-            blTri.rectTransform.anchoredPosition = new Vector2(28f, 28f);
-            blTri.rectTransform.sizeDelta = new Vector2(96f, 96f);
+            blTri.rectTransform.anchoredPosition = new Vector2(42f, 42f);
+            blTri.rectTransform.sizeDelta = new Vector2(104f, 104f);
 
             var trTri = CreateImage("CornerTR", _panel.transform, _cornerTriangleSprite, NeonMagenta);
             trTri.raycastTarget = false;
             trTri.rectTransform.anchorMin = Vector2.one;
             trTri.rectTransform.anchorMax = Vector2.one;
             trTri.rectTransform.pivot = Vector2.zero;
-            trTri.rectTransform.anchoredPosition = new Vector2(-28f, -28f);
-            trTri.rectTransform.sizeDelta = new Vector2(96f, 96f);
+            trTri.rectTransform.anchoredPosition = new Vector2(-42f, -42f);
+            trTri.rectTransform.sizeDelta = new Vector2(104f, 104f);
             trTri.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 180f);
 
             // Top progress bar under top border
@@ -299,8 +299,8 @@ namespace DoubleMouse
             progBg.rectTransform.anchorMin = new Vector2(0f, 1f);
             progBg.rectTransform.anchorMax = new Vector2(1f, 1f);
             progBg.rectTransform.pivot = new Vector2(0f, 1f);
-            progBg.rectTransform.anchoredPosition = new Vector2(18f, -18f);
-            progBg.rectTransform.sizeDelta = new Vector2(-36f, 5f);
+            progBg.rectTransform.anchoredPosition = new Vector2(24f, -24f);
+            progBg.rectTransform.sizeDelta = new Vector2(-48f, 5f);
 
             var progFill = CreateImage("ProgressFill", progBg.transform, null, CyanNoteColor);
             progFill.raycastTarget = false;
@@ -311,13 +311,13 @@ namespace DoubleMouse
             _progressFill.offsetMax = Vector2.zero;
 
             // Top HUD matching mockup: Left = "曲名:...", Center = Combo number, Right = "Score:..."
-            _hudSongText = CreateText("SongHud", _panel.transform, "曲名:RhythmSong", new Vector2(-560f, 476f), new Vector2(720f, 54f), 32, Color.white, FontStyle.Bold, TextAnchor.MiddleLeft);
+            _hudSongText = CreateText("SongHud", _panel.transform, "曲名:RhythmSong", new Vector2(-560f, 474f), new Vector2(700f, 64f), 44, Color.white, FontStyle.Bold, TextAnchor.MiddleLeft);
 
-            _comboBasePos = new Vector2(0f, 472f);
-            _hudComboText = CreateText("ComboHud", _panel.transform, "0", _comboBasePos, new Vector2(300f, 76f), 56, Color.white, FontStyle.Bold, TextAnchor.MiddleCenter);
+            _comboBasePos = new Vector2(0f, 462f);
+            _hudComboText = CreateText("ComboHud", _panel.transform, "0", _comboBasePos, new Vector2(340f, 100f), 84, Color.white, FontStyle.Bold, TextAnchor.MiddleCenter);
             _hudComboRect = _hudComboText.rectTransform;
 
-            _hudScoreText = CreateText("ScoreHud", _panel.transform, "Score:0", new Vector2(560f, 476f), new Vector2(640f, 54f), 32, Color.white, FontStyle.Bold, TextAnchor.MiddleRight);
+            _hudScoreText = CreateText("ScoreHud", _panel.transform, "Score:0", new Vector2(460f, 474f), new Vector2(640f, 64f), 44, Color.white, FontStyle.Bold, TextAnchor.MiddleRight);
         }
 
         private void CreateBorderEdge(string name, float axMin, float ayMin, float axMax, float ayMax, Vector2 pos, Vector2 size)
@@ -1451,8 +1451,8 @@ namespace DoubleMouse
             float w = _canvasRect.rect.width;
             float h = _canvasRect.rect.height;
 
-            UpdateLine(_blueLine, new Vector2(-w * 0.25f, -h * 0.5f), _bluePos, 3f);
-            UpdateLine(_orangeLine, new Vector2(w * 0.25f, -h * 0.5f), _orangePos, 3f);
+            UpdateLine(_blueLine, new Vector2(-w * 0.25f, -h * 0.5f), _bluePos, 4f);
+            UpdateLine(_orangeLine, new Vector2(w * 0.25f, -h * 0.5f), _orangePos, 4f);
         }
 
         private void UpdateHud()

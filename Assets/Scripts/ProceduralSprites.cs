@@ -70,7 +70,7 @@ namespace DoubleMouse
 
         public static Sprite CreateCapsuleSprite(int size = 128)
         {
-            const int radius = 61;
+            int radius = Mathf.RoundToInt(size * (61f / 128f));
             return CreateRoundedRectSprite(size, radius);
         }
 
@@ -594,12 +594,12 @@ namespace DoubleMouse
         /// <summary>
         /// Horizontal cyan-to-magenta gradient frame for the Title screen border.
         /// </summary>
-        public static Sprite CreateTitleBorderSprite(int width = 640, int height = 360, int borderPx = 4)
+        public static Sprite CreateTitleBorderSprite(int width = 960, int height = 540, int borderPx = 15)
         {
             var tex = NewTexture(width, height);
             var pixels = new Color32[width * height];
-            Color leftCol = new Color32(0, 229, 255, 255);
-            Color rightCol = new Color32(255, 0, 204, 255);
+            Color leftCol = new Color32(0, 240, 255, 255);
+            Color rightCol = new Color32(255, 0, 255, 255);
 
             for (int y = 0; y < height; y++)
             {
@@ -623,14 +623,252 @@ namespace DoubleMouse
             return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
         }
 
-        public static Sprite CreateSoftResultBgSprite(int width = 320, int height = 180)
+        /// <summary>
+        /// Exact 8-pointed octagram (union of axis-aligned square and 45-degree diamond) for song jackets.
+        /// </summary>
+        public static Sprite CreateOctagramFrameSprite(int size = 512)
+        {
+            var tex = NewTexture(size, size);
+            var pixels = new Color32[size * size];
+            float aa = 1.6f / size;
+
+            for (int y = 0; y < size; y++)
+            {
+                float dy = Mathf.Abs((y + 0.5f) / size - 0.5f);
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = Mathf.Abs((x + 0.5f) / size - 0.5f);
+                    float dSquare = Mathf.Max(dx, dy) - 0.315f;
+                    float dDiamond = (dx + dy - 0.485f) * 0.70710678f;
+                    float dist = Mathf.Min(dSquare, dDiamond);
+                    byte aByte = AlphaToByte(0.5f - dist / aa);
+                    pixels[y * size + x] = new Color32(255, 255, 255, aByte);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>
+        /// Solid right-pointing triangle with rounded corners for carousel and difficulty arrows.
+        /// </summary>
+        public static Sprite CreateRoundedTriangleSprite(int size = 160, float cornerRadius = 0.06f)
+        {
+            var tex = NewTexture(size, size);
+            var poly = new[]
+            {
+                new Vector2(0.84f, 0.50f),
+                new Vector2(0.20f, 0.86f),
+                new Vector2(0.20f, 0.14f)
+            };
+
+            var pixels = new Color32[size * size];
+            float aa = 1.6f / size;
+
+            for (int y = 0; y < size; y++)
+            {
+                float py = (y + 0.5f) / size;
+                for (int x = 0; x < size; x++)
+                {
+                    float px = (x + 0.5f) / size;
+                    float dist = SignedDistancePolygon(new Vector2(px, py), poly) - cornerRadius;
+                    byte aByte = AlphaToByte(0.5f - dist / aa);
+                    pixels[y * size + x] = new Color32(255, 255, 255, aByte);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>
+        /// White rectangle with flat top edge (flush with screen top) and rounded bottom corners.
+        /// </summary>
+        public static Sprite CreateBottomRoundedRectSprite(int width = 440, int height = 190, float bottomRadius = 26f)
+        {
+            var tex = NewTexture(width, height);
+            var pixels = new Color32[width * height];
+            float r = Mathf.Clamp(bottomRadius, 1f, Mathf.Min(width * 0.5f, height));
+
+            for (int y = 0; y < height; y++)
+            {
+                float py = y + 0.5f;
+                for (int x = 0; x < width; x++)
+                {
+                    float px = x + 0.5f;
+                    float dist;
+                    if (py < r && (px < r || px > width - r))
+                    {
+                        float cx = px < r ? r : (width - r);
+                        float dx = px - cx;
+                        float dy = py - r;
+                        dist = Mathf.Sqrt(dx * dx + dy * dy) - r;
+                    }
+                    else
+                    {
+                        float dLeft = -px;
+                        float dRight = px - width;
+                        float dBottom = -py;
+                        dist = Mathf.Max(dBottom, Mathf.Max(dLeft, dRight));
+                    }
+
+                    byte aByte = AlphaToByte(0.5f - dist);
+                    pixels[y * width + x] = new Color32(255, 255, 255, aByte);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>
+        /// Flat-top/flat-bottom hexagon button with crisp dark border for Song Select Start button.
+        /// </summary>
+        public static Sprite CreateBorderedHexagonSprite(int width = 500, int height = 320, float borderPx = 14f)
+        {
+            var tex = NewTexture(width, height);
+            float aspect = (float)width / height;
+            var poly = new[]
+            {
+                new Vector2(aspect * 0.21f, 0.992f),
+                new Vector2(aspect * 0.79f, 0.992f),
+                new Vector2(aspect * 0.995f, 0.50f),
+                new Vector2(aspect * 0.79f, 0.008f),
+                new Vector2(aspect * 0.21f, 0.008f),
+                new Vector2(aspect * 0.005f, 0.50f)
+            };
+
+            var pixels = new Color32[width * height];
+            float aa = 1.6f / height;
+            float borderNorm = Mathf.Max(0f, borderPx / height);
+
+            Color fillCol = new Color32(232, 0, 255, 255);
+            Color borderCol = new Color32(40, 0, 60, 255);
+
+            for (int y = 0; y < height; y++)
+            {
+                float py = (y + 0.5f) / height;
+                for (int x = 0; x < width; x++)
+                {
+                    float px = ((x + 0.5f) / width) * aspect;
+                    float dist = SignedDistancePolygon(new Vector2(px, py), poly);
+                    float outerAlpha = Mathf.Clamp01(0.5f - dist / aa);
+                    if (outerAlpha <= 0.001f)
+                    {
+                        pixels[y * width + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    float innerMix = Mathf.Clamp01(0.5f - (dist + borderNorm) / aa);
+                    Color c = Color.Lerp(borderCol, fillCol, innerMix);
+                    c.a = outerAlpha;
+                    pixels[y * width + x] = ToColor32(c);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>
+        /// Trapezoid or slanted parallelogram with optional crisp border.
+        /// </summary>
+        public static Sprite CreateBorderedParallelogramSprite(
+            int width,
+            int height,
+            float topLeftX,
+            float topRightX,
+            float bottomLeftX,
+            float bottomRightX,
+            float borderPx,
+            Color fillColor,
+            Color borderColor)
+        {
+            var tex = NewTexture(width, height);
+            float aspect = (float)width / height;
+            var poly = new[]
+            {
+                new Vector2(bottomLeftX * aspect, 0.0f),
+                new Vector2(bottomRightX * aspect, 0.0f),
+                new Vector2(topRightX * aspect, 1.0f),
+                new Vector2(topLeftX * aspect, 1.0f)
+            };
+
+            var pixels = new Color32[width * height];
+            float aa = 1.5f / height;
+            float borderNorm = Mathf.Max(0f, borderPx / height);
+
+            for (int y = 0; y < height; y++)
+            {
+                float py = (y + 0.5f) / height;
+                for (int x = 0; x < width; x++)
+                {
+                    float px = ((x + 0.5f) / width) * aspect;
+                    float dist = SignedDistancePolygon(new Vector2(px, py), poly);
+                    float outerAlpha = Mathf.Clamp01(0.5f - dist / aa);
+                    if (outerAlpha <= 0.001f)
+                    {
+                        pixels[y * width + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    Color c;
+                    if (borderNorm > 0f)
+                    {
+                        float innerMix = Mathf.Clamp01(0.5f - (dist + borderNorm) / aa);
+                        c = Color.Lerp(borderColor, fillColor, innerMix);
+                    }
+                    else
+                    {
+                        c = fillColor;
+                    }
+                    c.a *= outerAlpha;
+                    pixels[y * width + x] = ToColor32(c);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>
+        /// Horizontal gradient bar for razor-sharp Title border top/bottom edges at any resolution.
+        /// </summary>
+        public static Sprite CreateHorizontalGradientSprite(int width, int height, Color leftColor, Color rightColor)
         {
             var tex = NewTexture(width, height);
             var pixels = new Color32[width * height];
 
-            Color bottomLeft = new Color32(236, 198, 252, 255);
-            Color topRight = new Color32(215, 174, 245, 255);
-            Color centerGlow = new Color32(248, 224, 255, 255);
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    float t = (float)x / Mathf.Max(1, width - 1);
+                    Color c = Color.Lerp(leftColor, rightColor, t);
+                    c.a = 1f;
+                    pixels[y * width + x] = ToColor32(c);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>
+        /// Pure white right triangle split along the bottom-left to top-right diagonal for sliding screen transitions.
+        /// </summary>
+        public static Sprite CreateDiagonalTriangleSprite(int width = 1280, int height = 720, bool upperLeft = true)
+        {
+            var tex = NewTexture(width, height);
+            var pixels = new Color32[width * height];
+            float aa = 1.5f / height;
 
             for (int y = 0; y < height; y++)
             {
@@ -638,11 +876,74 @@ namespace DoubleMouse
                 for (int x = 0; x < width; x++)
                 {
                     float px = (x + 0.5f) / width;
-                    Color baseCol = Color.Lerp(bottomLeft, topRight, (px * 0.6f + py * 0.4f));
-                    float dx = px - 0.36f;
-                    float dy = py - 0.52f;
-                    float radial = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy) * 1.45f);
-                    Color c = Color.Lerp(baseCol, centerGlow, radial * 0.45f);
+                    float signed = upperLeft ? (py - px + 0.0015f) : (px - py);
+                    byte aByte = AlphaToByte(0.5f + signed / aa);
+                    pixels[y * width + x] = new Color32(255, 255, 255, aByte);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>
+        /// Crisp diagonal split background (bottom-left to top-right) for the Song Loading screen.
+        /// </summary>
+        public static Sprite CreateDiagonalSplitBgSprite(int width, int height, Color topLeftColor, Color bottomRightColor)
+        {
+            var tex = NewTexture(width, height);
+            var pixels = new Color32[width * height];
+            float aa = 1.5f / height;
+
+            for (int y = 0; y < height; y++)
+            {
+                float py = (y + 0.5f) / height;
+                for (int x = 0; x < width; x++)
+                {
+                    float px = (x + 0.5f) / width;
+                    float signed = py - px;
+                    float mix = Mathf.Clamp01(0.5f + signed / aa);
+                    Color c = Color.Lerp(bottomRightColor, topLeftColor, mix);
+                    c.a = 1f;
+                    pixels[y * width + x] = ToColor32(c);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        public static Sprite CreateSoftResultBgSprite(int width = 480, int height = 270)
+        {
+            var tex = NewTexture(width, height);
+            var pixels = new Color32[width * height];
+
+            Color lightLavender = new Color32(224, 184, 255, 255);
+            Color deepViolet = new Color32(186, 132, 240, 255);
+            Color softGlow = new Color32(242, 218, 255, 255);
+
+            for (int y = 0; y < height; y++)
+            {
+                float py = (y + 0.5f) / height;
+                for (int x = 0; x < width; x++)
+                {
+                    float px = (x + 0.5f) / width;
+                    float grad = Mathf.Clamp01(px * 0.58f + (1f - py) * 0.42f);
+                    Color baseCol = Color.Lerp(lightLavender, deepViolet, grad);
+
+                    // Subtle diagonal light bands
+                    float bandCoord = px * 0.85f + py * 0.55f;
+                    float band1 = Mathf.Exp(-Mathf.Pow((bandCoord - 0.52f) * 6.5f, 2f));
+                    float band2 = Mathf.Exp(-Mathf.Pow((bandCoord - 0.98f) * 5.2f, 2f));
+
+                    float dx = px - 0.30f;
+                    float dy = py - 0.50f;
+                    float radial = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy) * 1.35f);
+
+                    float glowMix = Mathf.Clamp01(radial * 0.36f + band1 * 0.14f + band2 * 0.10f);
+                    Color c = Color.Lerp(baseCol, softGlow, glowMix);
                     c.a = 1f;
                     pixels[y * width + x] = ToColor32(c);
                 }
