@@ -1,0 +1,14 @@
+{
+  "songs": [
+    {
+      "id": "RhythmSong",
+      "title": "RhythmSong",
+      "audioFile": "RhythmSong.ogg",
+      "bpm": 152.0,
+      "beatOffset": 0.3197,
+      "duration": 92.855,
+      "jacketColorA": "#142878",
+      "jacketColorB": "#E000C8"
+    }
+  ]
+}

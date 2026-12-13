@@ -1,0 +1,338 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace DoubleMouse
+{
+    public enum RhythmDifficulty
+    {
+        Stardust = 0,
+        Comet = 1,
+        Meteor = 2,
+        Nova = 3
+    }
+
+    public enum RhythmNoteType
+    {
+        Tap = 0,
+        Critical = 1,
+        Long = 2,
+        LongStart = 2,
+        LongMid = 3,
+        LongEnd = 4,
+        LongEndCritical = 5
+    }
+
+    public static class RhythmDifficultyInfo
+    {
+        public const int Count = 4;
+
+        public static string GetDisplayName(RhythmDifficulty diff)
+        {
+            switch (diff)
+            {
+                case RhythmDifficulty.Stardust: return "StarDust";
+                case RhythmDifficulty.Comet: return "Comet";
+                case RhythmDifficulty.Meteor: return "Meteor";
+                case RhythmDifficulty.Nova: return "Nova";
+                default: return diff.ToString();
+            }
+        }
+
+        public static string GetFileKey(RhythmDifficulty diff)
+        {
+            switch (diff)
+            {
+                case RhythmDifficulty.Stardust: return "Stardust";
+                case RhythmDifficulty.Comet: return "Comet";
+                case RhythmDifficulty.Meteor: return "Meteor";
+                case RhythmDifficulty.Nova: return "Nova";
+                default: return "Stardust";
+            }
+        }
+
+        public static Color GetAccentColor(RhythmDifficulty diff)
+        {
+            switch (diff)
+            {
+                case RhythmDifficulty.Stardust: return new Color32(0, 229, 255, 255);   // Cyan
+                case RhythmDifficulty.Comet: return new Color32(238, 255, 0, 255);      // Lemon Yellow
+                case RhythmDifficulty.Meteor: return new Color32(255, 28, 28, 255);     // Bright Red
+                case RhythmDifficulty.Nova: return new Color32(255, 0, 255, 255);       // Neon Magenta
+                default: return Color.white;
+            }
+        }
+
+        public static Color GetInnerBadgeColor(RhythmDifficulty diff)
+        {
+            switch (diff)
+            {
+                case RhythmDifficulty.Stardust: return new Color32(0, 24, 120, 255);
+                case RhythmDifficulty.Comet: return new Color32(181, 131, 0, 255);
+                case RhythmDifficulty.Meteor: return new Color32(128, 0, 0, 255);
+                case RhythmDifficulty.Nova: return new Color32(106, 0, 138, 255);
+                default: return Color.black;
+            }
+        }
+
+        public static Color GetSelectBgColor(RhythmDifficulty diff)
+        {
+            switch (diff)
+            {
+                case RhythmDifficulty.Stardust: return new Color32(8, 24, 82, 255);
+                case RhythmDifficulty.Comet: return new Color32(78, 56, 4, 255);
+                case RhythmDifficulty.Meteor: return new Color32(78, 8, 16, 255);
+                case RhythmDifficulty.Nova: return new Color32(75, 0, 110, 255);
+                default: return new Color32(27, 4, 50, 255);
+            }
+        }
+
+        public static float GetDefaultApproachTime(RhythmDifficulty diff)
+        {
+            switch (diff)
+            {
+                case RhythmDifficulty.Stardust: return 1.20f;
+                case RhythmDifficulty.Comet: return 1.05f;
+                case RhythmDifficulty.Meteor: return 0.90f;
+                case RhythmDifficulty.Nova: return 0.76f;
+                default: return 1.00f;
+            }
+        }
+
+        public static RhythmDifficulty Cycle(RhythmDifficulty current, int delta)
+        {
+            int next = ((int)current + delta) % Count;
+            if (next < 0) next += Count;
+            return (RhythmDifficulty)next;
+        }
+    }
+
+    [Serializable]
+    public class SongMetadata
+    {
+        public string id;
+        public string title;
+        public string audioFile;
+        public float bpm = 152.0f;
+        public float beatOffset = 0.3197f;
+        public float duration = 92.855f;
+        public string jacketColorA = "#142878";
+        public string jacketColorB = "#E000C8";
+    }
+
+    [Serializable]
+    public class SongRegistryData
+    {
+        public List<SongMetadata> songs = new List<SongMetadata>();
+    }
+
+    [Serializable]
+    public class RhythmNoteData
+    {
+        public int type;
+        public int hand; // 0 = Left (Cyan), 1 = Right (Yellow)
+        public int longId;
+        public float beat;
+        public float time;
+        public float endTime;
+        public int gx;
+        public int gy;
+        public float x;
+        public float y;
+        public float midX;
+        public float midY;
+        public float endX;
+        public float endY;
+        public float[] pathX;
+        public float[] pathY;
+    }
+
+    [Serializable]
+    public class DifficultyChart
+    {
+        public string songId;
+        public string difficulty;
+        public float approachTime;
+        public float bpm;
+        public float beatOffset;
+        public List<RhythmNoteData> notes;
+    }
+
+    [Serializable]
+    public class RhythmChartCollection
+    {
+        public string songTitle;
+        public float duration;
+        public List<DifficultyChart> difficulties;
+    }
+
+    public struct RhythmResultData
+    {
+        public string SongId;
+        public string SongTitle;
+        public RhythmDifficulty Difficulty;
+        public int Score;
+        public int MaxCombo;
+        public int PerfectCount;
+        public int CriticalPerfectCount;
+        public int GreatCount;
+        public int GoodCount;
+        public int MissCount;
+        public int TotalNotes;
+        public float AchievementPercent;
+
+        public string GetRank()
+        {
+            if (AchievementPercent >= 98.5f) return "SS";
+            if (AchievementPercent >= 95.0f) return "S";
+            if (AchievementPercent >= 88.0f) return "A";
+            if (AchievementPercent >= 75.0f) return "B";
+            return "C";
+        }
+    }
+
+    public static class ChartDatabase
+    {
+        public static List<SongMetadata> LoadSongs()
+        {
+            string diskPath = Path.Combine(Application.dataPath, "Resources", "Charts", "songs.json");
+            string json = null;
+
+            if (File.Exists(diskPath))
+            {
+                try
+                {
+                    json = File.ReadAllText(diskPath);
+                }
+                catch
+                {
+                    json = null;
+                }
+            }
+
+            if (string.IsNullOrEmpty(json))
+            {
+                var asset = Resources.Load<TextAsset>("Charts/songs");
+                if (asset != null)
+                {
+                    json = asset.text;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(json))
+            {
+                try
+                {
+                    var reg = JsonUtility.FromJson<SongRegistryData>(json);
+                    if (reg != null && reg.songs != null && reg.songs.Count > 0)
+                    {
+                        return reg.songs;
+                    }
+                }
+                catch
+                {
+                    // Fall back to default entry below
+                }
+            }
+
+            return new List<SongMetadata>
+            {
+                new SongMetadata
+                {
+                    id = "RhythmSong",
+                    title = "RhythmSong",
+                    audioFile = "RhythmSong.ogg",
+                    bpm = 152.0f,
+                    beatOffset = 0.3197f,
+                    duration = 92.855f,
+                    jacketColorA = "#142878",
+                    jacketColorB = "#E000C8"
+                }
+            };
+        }
+
+        public static DifficultyChart LoadChart(SongMetadata song, RhythmDifficulty difficulty)
+        {
+            string songId = song != null && !string.IsNullOrEmpty(song.id) ? song.id : "RhythmSong";
+            string diffKey = RhythmDifficultyInfo.GetFileKey(difficulty);
+            string fileName = $"{songId}_{diffKey}";
+
+            string diskPath = Path.Combine(Application.dataPath, "Resources", "Charts", fileName + ".json");
+            string json = null;
+
+            if (File.Exists(diskPath))
+            {
+                try
+                {
+                    json = File.ReadAllText(diskPath);
+                }
+                catch
+                {
+                    json = null;
+                }
+            }
+
+            if (string.IsNullOrEmpty(json))
+            {
+                var asset = Resources.Load<TextAsset>("Charts/" + fileName);
+                if (asset != null)
+                {
+                    json = asset.text;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(json))
+            {
+                try
+                {
+                    var parsed = JsonUtility.FromJson<DifficultyChart>(json);
+                    if (parsed != null)
+                    {
+                        if (parsed.approachTime <= 0.1f)
+                        {
+                            parsed.approachTime = RhythmDifficultyInfo.GetDefaultApproachTime(difficulty);
+                        }
+                        if (parsed.notes == null)
+                        {
+                            parsed.notes = new List<RhythmNoteData>();
+                        }
+                        return parsed;
+                    }
+                }
+                catch
+                {
+                    // Fall through to empty chart
+                }
+            }
+
+            return new DifficultyChart
+            {
+                songId = songId,
+                difficulty = diffKey,
+                approachTime = RhythmDifficultyInfo.GetDefaultApproachTime(difficulty),
+                bpm = song != null ? song.bpm : 152.0f,
+                beatOffset = song != null ? song.beatOffset : 0.3197f,
+                notes = new List<RhythmNoteData>()
+            };
+        }
+
+        public static AudioClip LoadSongAudio(SongMetadata song)
+        {
+            string rawName = song != null && !string.IsNullOrEmpty(song.audioFile) ? song.audioFile : "RhythmSong.ogg";
+            string baseName = Path.GetFileNameWithoutExtension(rawName);
+            var clip = Resources.Load<AudioClip>("Audio/" + baseName);
+            if (clip != null)
+            {
+                return clip;
+            }
+            return Resources.Load<AudioClip>("Audio/RhythmSong");
+        }
+
+        public static Sprite TryLoadCustomJacket(SongMetadata song)
+        {
+            if (song == null || string.IsNullOrEmpty(song.id)) return null;
+            return Resources.Load<Sprite>("Jackets/" + song.id);
+        }
+    }
+}
