@@ -145,6 +145,7 @@ Packages/packages-lock.json linguist-generated
 
 # Compiled Dynamic Library
 *.dll                   lfs
+*.dylib                 lfs
 *.pdb                   lfs
 *.so                    lfs
 
@@ -169,3 +170,10 @@ Packages/packages-lock.json linguist-generated
 
 # Exceptions for .asset files such as lightning pre-baking
 LightingData.asset     binary
+
+# Cross-platform launcher scripts (keep Unix LF for macOS and CRLF for Windows)
+*.sh                   text eol=lf
+*.command              text eol=lf
+*.bat                  text eol=crlf
+*.ps1                  text eol=crlf
+
