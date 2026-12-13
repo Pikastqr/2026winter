@@ -1,0 +1,2898 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DoubleMouse Chart Editor</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #111118;
+    --panel: #1b1b27;
+    --panel-hover: #262638;
+    --border: #313149;
+    --text: #eef1f8;
+    --muted: #98a0b8;
+    --cyan: #00f0ff;
+    --yellow: #ffe800;
+    --red: #ff2a2a;
+    --magenta: #ff00ff;
+    --neon-border: #ff00cc;
+    --primary: #2b7cff;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    overflow: hidden;
+  }
+
+  button, select, input {
+    font: inherit;
+    color: var(--text);
+    background: #252536;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 9px;
+  }
+  button, select { cursor: pointer; }
+  button:hover, select:hover { border-color: #5d5d84; }
+  button:disabled { opacity: 0.45; cursor: default; }
+
+  button.active {
+    background: var(--yellow);
+    color: #161024;
+    border-color: var(--yellow);
+    font-weight: 700;
+  }
+  button.cyan-active {
+    background: var(--cyan);
+    color: #071922;
+    border-color: var(--cyan);
+    font-weight: 700;
+  }
+  button.preview-active {
+    background: #ff00cc;
+    color: #ffffff;
+    border-color: #ff66e0;
+    font-weight: 700;
+    box-shadow: 0 0 12px rgba(255, 0, 204, 0.55);
+  }
+  button.primary {
+    background: var(--primary);
+    border-color: #4b93ff;
+    font-weight: 700;
+  }
+  button.primary.dirty {
+    background: #e67e00;
+    border-color: #ffa940;
+  }
+  button.danger {
+    background: #4e222b;
+    border-color: #7d3341;
+  }
+
+  /* Difficulty buttons */
+  .diff-btn { font-size: 12px; font-weight: 700; padding: 5px 9px; }
+  .diff-btn[data-diff="Stardust"].diff-active { background: #00e5ff; color: #041529; border-color: #00e5ff; }
+  .diff-btn[data-diff="Comet"].diff-active { background: #eeff00; color: #241c00; border-color: #eeff00; }
+  .diff-btn[data-diff="Meteor"].diff-active { background: #ff2424; color: #ffffff; border-color: #ff5252; }
+  .diff-btn[data-diff="Nova"].diff-active { background: #ff00ff; color: #ffffff; border-color: #ff66ff; }
+
+  .app {
+    display: grid;
+    grid-template-rows: 50px 1fr 72px;
+    height: 100vh;
+    gap: 6px;
+    padding: 6px;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0 10px;
+    user-select: none;
+    overflow-x: auto;
+  }
+  .sep {
+    width: 1px;
+    height: 24px;
+    background: var(--border);
+    margin: 0 1px;
+    flex-shrink: 0;
+  }
+  .group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .lbl {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .readout {
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    font-weight: 700;
+    min-width: 122px;
+    text-align: center;
+    background: #14141e;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 7px;
+  }
+  .stepper {
+    display: inline-flex;
+    align-items: center;
+    background: #161622;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .stepper button {
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    padding: 4px 7px;
+    font-weight: 700;
+  }
+  .stepper button:hover { background: #2c2c42; }
+  .stepper input {
+    width: 46px;
+    border: none;
+    background: transparent;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .chk-lbl {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .status {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    padding-left: 6px;
+  }
+
+  /* Song Picker trigger & compact popover */
+  .song-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    background: #242942;
+    border-color: #3f4b7a;
+    max-width: 210px;
+  }
+  .song-trigger-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #songPopover {
+    margin: 0;
+    inset: auto;
+    position: fixed;
+    background: #1d1e2e;
+    color: var(--text);
+    border: 1px solid #484c72;
+    border-radius: 10px;
+    padding: 6px;
+    min-width: 240px;
+    max-width: 320px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  }
+  @supports not selector(:popover-open) {
+    [popover]:not(.\:popover-open) { display: none; }
+  }
+  .song-list {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    max-height: 240px;
+    overflow-y: auto;
+  }
+  .song-item-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 7px 9px;
+    font-size: 13px;
+  }
+  .song-item-btn:hover { background: #2b2d44; }
+  .song-item-btn.current {
+    background: rgba(0, 240, 255, 0.14);
+    border-color: rgba(0, 240, 255, 0.45);
+    color: #9ff8ff;
+    font-weight: 700;
+  }
+  .song-item-bpm {
+    font-size: 11px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .pop-hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 6px 0;
+  }
+  .pop-actions {
+    display: flex;
+    gap: 5px;
+  }
+  .pop-actions button {
+    flex: 1;
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+
+  /* Workspace */
+  .workspace {
+    display: grid;
+    grid-template-columns: 154px 1fr;
+    gap: 6px;
+    min-height: 0;
+  }
+
+  .palette {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    user-select: none;
+    overflow-y: auto;
+  }
+  .pal-title {
+    font-size: 11px;
+    color: var(--muted);
+    text-align: center;
+    margin-top: 3px;
+  }
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .tool-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    text-align: left;
+    font-size: 12px;
+  }
+  .tool-icon {
+    width: 20px;
+    height: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .mini-btn {
+    font-size: 11px;
+    padding: 5px 6px;
+    text-align: center;
+  }
+  .speed-box {
+    background: #151520;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px;
+    margin-top: auto;
+  }
+  .speed-box input[type="range"] {
+    width: 100%;
+    padding: 0;
+    margin: 4px 0 0;
+    accent-color: var(--cyan);
+  }
+
+  .stage-wrap {
+    background: #09090d;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    min-width: 0;
+    min-height: 0;
+    position: relative;
+  }
+  #stage {
+    max-width: 100%;
+    max-height: 100%;
+    aspect-ratio: 16 / 9;
+    background: #000;
+    display: block;
+    cursor: crosshair;
+  }
+
+  /* Bottom Timeline */
+  .timeline-bar {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    user-select: none;
+  }
+  .timeline-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .timeline-controls button {
+    font-size: 11px;
+    padding: 2px 7px;
+  }
+  #timeline {
+    width: 100%;
+    height: 38px;
+    display: block;
+    border-radius: 5px;
+    background: #101018;
+    border: 1px solid var(--border);
+    cursor: pointer;
+  }
+
+  /* Native modal dialog for Song Management */
+  dialog:modal {
+    overscroll-behavior: contain;
+    background: #1d1e2d;
+    color: var(--text);
+    border: 1px solid #4c5078;
+    border-radius: 12px;
+    padding: 18px 20px;
+    width: min(460px, 92vw);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+  }
+  dialog::backdrop {
+    background: rgba(0, 0, 0, 0.68);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  dialog h1 {
+    margin: 0 0 14px;
+    font-size: 18px;
+  }
+  .form-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 11px;
+  }
+  .form-row label {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .form-row input, .form-row select {
+    padding: 7px 9px;
+    background: #131420;
+  }
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+  }
+  .dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .hidden-file { display: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- TOP TOOLBAR -->
+  <div class="topbar">
+    <!-- Song selector button + compact popover list -->
+    <div class="group">
+      <button id="songTriggerBtn" type="button" class="song-trigger" popovertarget="songPopover" title="曲を選択・追加">
+        <span aria-hidden="true">🎵</span>
+        <span class="song-trigger-title" id="currentSongLabel">RhythmSong</span>
+        <span aria-hidden="true">▾</span>
+      </button>
+      <div id="songPopover" popover="auto">
+        <div class="song-list" id="songListContainer"></div>
+        <hr class="pop-hr" aria-hidden="true" />
+        <div class="pop-actions">
+          <button type="button" id="editSongBtn">⚙ 曲設定</button>
+          <button type="button" id="addSongBtn" class="primary">＋ 曲を追加</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4 Difficulty buttons -->
+    <div class="group" id="diffButtons">
+      <button type="button" class="diff-btn diff-active" data-diff="Stardust">StarDust</button>
+      <button type="button" class="diff-btn" data-diff="Comet">Comet</button>
+      <button type="button" class="diff-btn" data-diff="Meteor">Meteor</button>
+      <button type="button" class="diff-btn" data-diff="Nova">Nova</button>
+    </div>
+
+    <div class="sep"></div>
+
+    <!-- Playback & Game-Accurate Preview -->
+    <div class="group">
+      <button type="button" id="playBtn" title="拍スナップ再生 / 停止 (Space)">▶</button>
+      <button type="button" id="previewBtn" title="実際のゲーム画面と完全一致する60fpsプレビュー再生 (P)">👁 プレビュー</button>
+      <div class="readout" id="beatReadout">1:0.00 / 0.32s</div>
+      <select id="rateSelect" title="再生速度">
+        <option value="1" selected>1.0x</option>
+        <option value="0.75">0.75x</option>
+        <option value="0.5">0.5x</option>
+      </select>
+      <button type="button" id="sfxToggleBtn" class="cyan-active" title="ヒット効果音 ON/OFF">🔊</button>
+    </div>
+
+    <div class="sep"></div>
+
+    <!-- Snap & Onion-skin Transparent Beats -->
+    <div class="group">
+      <span class="lbl">単位拍</span>
+      <select id="unitSelect">
+        <option value="1">1拍</option>
+        <option value="2">1/2拍</option>
+        <option value="3">1/3拍</option>
+        <option value="4" selected>1/4拍</option>
+        <option value="6">1/6拍</option>
+        <option value="8">1/8拍</option>
+        <option value="16">1/16拍</option>
+      </select>
+
+      <span class="lbl">ホイール</span>
+      <select id="wheelSelect">
+        <option value="1">1拍</option>
+        <option value="2">1/2拍</option>
+        <option value="3">1/3拍</option>
+        <option value="4" selected>1/4拍</option>
+        <option value="6">1/6拍</option>
+        <option value="8">1/8拍</option>
+        <option value="16">1/16拍</option>
+      </select>
+
+      <span class="lbl" title="薄く表示する透明ノーツ（オニオンスキン）の拍数">透明拍</span>
+      <div class="stepper" title="見える透明ノーツの拍数 (0〜16拍)">
+        <button type="button" id="onionDecBtn">−</button>
+        <input type="number" id="onionBeatsInput" min="0" max="16" step="0.25" value="1" aria-label="透明ノーツの拍数" />
+        <button type="button" id="onionIncBtn">＋</button>
+      </div>
+      <label class="chk-lbl" title="少し先の拍のノーツも薄く表示する">
+        <input type="checkbox" id="onionFutureChk" />先も
+      </label>
+    </div>
+
+    <div class="sep"></div>
+
+    <!-- Save / Undo / Redo / File IO -->
+    <div class="group">
+      <button type="button" id="saveBtn" class="primary" title="Unityへ保存 (Ctrl/Cmd+S)">保存</button>
+      <button type="button" id="undoBtn" title="戻す (Ctrl/Cmd+Z)">戻す</button>
+      <button type="button" id="redoBtn" title="やり直す (Ctrl/Cmd+Y)">やり直す</button>
+      <button type="button" id="clearBtn" class="danger">全消去</button>
+      <button type="button" id="importBtn">読込</button>
+      <button type="button" id="exportBtn">書出</button>
+      <input type="file" id="fileInput" accept=".json" class="hidden-file" />
+    </div>
+
+    <div class="status" id="statusText">Ready</div>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="workspace">
+    <!-- LEFT PALETTE -->
+    <div class="palette">
+      <div class="pal-title">色 (Q / W)</div>
+      <div class="two-col">
+        <button type="button" id="hand0Btn" class="cyan-active">水色</button>
+        <button type="button" id="hand1Btn">黄色</button>
+      </div>
+
+      <div class="pal-title">ノーツ (1〜6)</div>
+      <button type="button" class="tool-btn active" data-type="0"><span class="tool-icon">○</span>Tap</button>
+      <button type="button" class="tool-btn" data-type="1"><span class="tool-icon">☆</span>Crit</button>
+      <button type="button" class="tool-btn" data-type="2"><span class="tool-icon">◉</span>L始</button>
+      <button type="button" class="tool-btn" data-type="3"><span class="tool-icon">◇</span>L中</button>
+      <button type="button" class="tool-btn" data-type="4"><span class="tool-icon">◎</span>L終</button>
+      <button type="button" class="tool-btn" data-type="5"><span class="tool-icon">★</span>L終☆</button>
+
+      <div class="pal-title">選択・コピペ</div>
+      <button type="button" id="boxSelectModeBtn" class="mini-btn" title="ドラッグで矩形選択 (Sキー、またはShift+ドラッグ)">⬚ 矩形選択 (S)</button>
+      <div class="two-col">
+        <button type="button" id="copyBtn" class="mini-btn" title="選択中または現在拍をコピー (Ctrl/Cmd+C)">コピー</button>
+        <button type="button" id="cutBtn" class="mini-btn" title="切り取り (Ctrl/Cmd+X)">カット</button>
+      </div>
+      <div class="two-col">
+        <button type="button" id="pasteBtn" class="mini-btn" title="現在拍を起点に貼り付け (Ctrl/Cmd+V)">貼付</button>
+        <button type="button" id="pasteMirrorBtn" class="mini-btn" title="左右座標＆色を反転して貼り付け (Ctrl/Cmd+Shift+V)">反転貼付</button>
+      </div>
+      <div class="two-col">
+        <button type="button" id="flipHandBtn" class="mini-btn" title="選択ノーツの色を入れ替え (F)">色入替</button>
+        <button type="button" id="mirrorXBtn" class="mini-btn" title="選択ノーツを左右反転 (M)">左右反転</button>
+      </div>
+
+      <div class="speed-box">
+        <div class="lbl" id="previewSpeedLbl">プレビュー速度: 1.00x</div>
+        <input type="range" id="previewSpeedRange" min="0.5" max="2.5" step="0.05" value="1.0" aria-label="プレビュー用ノーツ速度" />
+      </div>
+    </div>
+
+    <!-- 1920x1080 UNITY-EXACT STAGE CANVAS -->
+    <div class="stage-wrap">
+      <canvas id="stage" width="1920" height="1080"></canvas>
+    </div>
+  </div>
+
+  <!-- BOTTOM TIMELINE -->
+  <div class="timeline-bar">
+    <div class="timeline-controls">
+      <div class="group">
+        <span>区間選択: タイムラインを <b>Shift+ドラッグ</b> または</span>
+        <button type="button" id="markInBtn" title="現在拍を選択始点にする (I)">[ 始点</button>
+        <button type="button" id="markOutBtn" title="現在拍を選択終点にする (O)">終点 ]</button>
+        <button type="button" id="clearRangeBtn" title="選択解除">解除</button>
+        <span id="rangeInfoText"></span>
+      </div>
+      <div class="group">
+        <span>ズーム:</span>
+        <button type="button" class="zoom-btn active" data-zoom="1">1x</button>
+        <button type="button" class="zoom-btn" data-zoom="2">2x</button>
+        <button type="button" class="zoom-btn" data-zoom="4">4x</button>
+        <button type="button" class="zoom-btn" data-zoom="8">8x</button>
+      </div>
+    </div>
+    <canvas id="timeline" width="1600" height="38"></canvas>
+  </div>
+</div>
+
+<!-- SONG ADD / EDIT MODAL DIALOG -->
+<dialog id="songDialog" closedby="any" aria-labelledby="songDialogTitle">
+  <h1 id="songDialogTitle">曲の設定</h1>
+  <form id="songForm" method="dialog">
+    <div class="form-row" id="songIdRow">
+      <label for="songIdInput">曲ID (英数字・ファイル名に使用)</label>
+      <input type="text" id="songIdInput" pattern="[A-Za-z0-9_\-]+" required placeholder="例: SecondSong" />
+    </div>
+    <div class="form-row">
+      <label for="songTitleInput">表示曲名</label>
+      <input type="text" id="songTitleInput" required placeholder="例: Starlight Reverie" />
+    </div>
+    <div class="form-row">
+      <label for="songAudioSelect">音声ファイル (Assets/Resources/Audio/)</label>
+      <div style="display:flex; gap:6px;">
+        <select id="songAudioSelect" style="flex:1;"></select>
+        <button type="button" id="uploadAudioBtn">ファイル追加…</button>
+        <input type="file" id="audioUploadInput" accept=".ogg,.mp3,.wav" class="hidden-file" />
+      </div>
+    </div>
+    <div class="form-grid">
+      <div class="form-row">
+        <label for="songBpmInput">BPM</label>
+        <input type="number" id="songBpmInput" step="0.01" min="20" max="400" required value="152" />
+      </div>
+      <div class="form-row">
+        <label for="songOffsetInput">オフセット(秒)</label>
+        <input type="number" id="songOffsetInput" step="0.0001" min="0" max="30" required value="0.3197" />
+      </div>
+      <div class="form-row">
+        <label for="songApproachInput">この難易度の縮まり秒</label>
+        <input type="number" id="songApproachInput" step="0.01" min="0.4" max="2.5" required value="1.0" />
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" id="songDialogCancelBtn">キャンセル</button>
+      <button type="submit" value="save" class="primary">保存して適用</button>
+    </div>
+  </form>
+</dialog>
+
+<audio id="audio" preload="auto"></audio>
+
+<script>
+(() => {
+  // Exact Unity 1920x1080 constants matching RhythmGameController.cs
+  const REF_W = 1920;
+  const REF_H = 1080;
+  const GRID_COLS = 10;
+  const GRID_ROWS = 7;
+
+  const LONG_OUTER_W = 119;
+  const LONG_INNER_W = 84;
+  const CHEVRON_SIZE = 72;
+  const CHEVRON_SPACING = 70;
+  const TRACK_ORB_SIZE = 60;
+  const COMBO_JUMP_DUR = 0.13;
+  const COMBO_JUMP_HEIGHT = 16;
+
+  const COLORS = ["#00F0FF", "#FFE800"];
+  const DIFF_DEFAULT_APPROACH = {
+    Stardust: 1.20,
+    Comet: 1.05,
+    Meteor: 0.90,
+    Nova: 0.76
+  };
+
+  // Light-dismiss fallback for <dialog closedby="any"> on browsers lacking closedBy
+  const songDialog = document.getElementById("songDialog");
+  if (!("closedBy" in HTMLDialogElement.prototype)) {
+    const isOutside = (e, dlg) => {
+      const r = dlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    let pressedOut = false;
+    songDialog.addEventListener("pointerdown", e => { pressedOut = isOutside(e, songDialog); });
+    songDialog.addEventListener("pointerup", e => { if (pressedOut && isOutside(e, songDialog)) songDialog.close(); });
+  }
+
+  // Position #songPopover directly beneath #songTriggerBtn when opened
+  const songTriggerBtn = document.getElementById("songTriggerBtn");
+  const songPopover = document.getElementById("songPopover");
+  songPopover.addEventListener("toggle", e => {
+    if (e.newState === "open") {
+      const r = songTriggerBtn.getBoundingClientRect();
+      songPopover.style.left = `${Math.max(6, Math.min(window.innerWidth - 260, r.left))}px`;
+      songPopover.style.top = `${r.bottom + 6}px`;
+    }
+  });
+
+  // Dynamic song timing parameters
+  let songs = [
+    {
+      id: "RhythmSong",
+      title: "RhythmSong",
+      audioFile: "RhythmSong.ogg",
+      bpm: 152.0,
+      beatOffset: 0.3197,
+      duration: 92.855,
+      jacketColorA: "#142878",
+      jacketColorB: "#E000C8"
+    }
+  ];
+  let availableAudioFiles = ["RhythmSong.ogg"];
+  let currentSongId = "RhythmSong";
+  let currentDiff = "Stardust";
+
+  let bpm = 152.0;
+  let beatOffset = 0.3197;
+  let songDuration = 92.855;
+  let chartApproachTime = 1.20;
+
+  function beatSec() { return 60.0 / Math.max(1, bpm); }
+  function maxBeat() { return Math.max(16, Math.floor((songDuration - beatOffset) / beatSec())); }
+
+  function currentSongObj() {
+    return songs.find(s => s.id === currentSongId) || songs[0];
+  }
+
+  // Unity coordinate mapping: center (0,0), x in [-648..+648], y in [+270..-270]
+  function gridToUnity(gx, gy) {
+    return {
+      x: Math.round((gx - 4.5) * 144 * 10) / 10,
+      y: Math.round((3 - gy) * 90 * 10) / 10
+    };
+  }
+  function unityToCanvas(ux, uy) {
+    return { cx: REF_W * 0.5 + ux, cy: REF_H * 0.5 - uy };
+  }
+  function gridToCanvas(gx, gy) {
+    const u = gridToUnity(gx, gy);
+    return unityToCanvas(u.x, u.y);
+  }
+  function canvasToGrid(cx, cy) {
+    const ux = cx - REF_W * 0.5;
+    const uy = REF_H * 0.5 - cy;
+    const gx = Math.round(ux / 144 + 4.5);
+    const gy = Math.round(3 - uy / 90);
+    return {
+      gx: Math.max(0, Math.min(GRID_COLS - 1, gx)),
+      gy: Math.max(0, Math.min(GRID_ROWS - 1, gy))
+    };
+  }
+
+  function beatToSec(beat) {
+    return Math.round((beatOffset + beat * beatSec()) * 10000) / 10000;
+  }
+  function secToBeat(sec) {
+    return Math.max(0, (sec - beatOffset) / beatSec());
+  }
+  function quantizeBeat(beat, div) {
+    const q = Math.round(beat * div) / div;
+    return Math.max(0, Math.min(maxBeat(), Math.round(q * 10000) / 10000));
+  }
+
+  // Editor State
+  let currentBeat = 0.0;
+  let unitDiv = 4;
+  let wheelDiv = 4;
+  let onionBeats = 1.0;
+  let showFutureOnion = false;
+  let previewSpeedMult = 1.0;
+  let sfxEnabled = true;
+
+  let selectedHand = 0;
+  let selectedType = 0;
+  let boxSelectMode = false;
+
+  let notes = [];
+  let undoStack = [];
+  let redoStack = [];
+  let isDirty = false;
+  let nextOrder = 1;
+  let nextLongId = 1;
+  let activeLongByHand = [0, 0];
+
+  // Selection & Clipboard
+  let selectedNotes = new Set();
+  let rangeStartBeat = null;
+  let rangeEndBeat = null;
+  let clipboard = []; // [{ relBeat, type, hand, gx, gy, relLongGroup }]
+
+  // Interaction state
+  let hoverGrid = null;
+  let draggingNotes = null; // [{ note, origGx, origGy }]
+  let dragAnchorGrid = null;
+  let dragSnapshotTaken = false;
+  let marqueeRect = null; // { x0, y0, x1, y1 } in canvas coords
+
+  // Timeline zoom & scrub/select
+  let timelineZoom = 1;
+  let timelineCenterBeat = 0;
+  let isScrubbingTimeline = false;
+  let isSelectingTimelineRange = false;
+  let timelineRangeAnchorBeat = 0;
+
+  let wheelAccum = 0;
+  let wheelResetTimer = null;
+
+  // Playback & 60fps Game-Accurate Preview State
+  let playMode = "stopped"; // "stopped" | "step" | "preview"
+  let previewSongTime = 0;
+  let previewLastFramePerf = 0;
+  let previewTriggeredSet = new Set();
+  let previewBursts = [];
+  let previewJudges = [];
+  let previewCombo = 0;
+  let previewScore = 0;
+  let previewComboJumping = false;
+  let previewComboJumpElapsed = 0;
+  let previewComboJumpPending = false;
+  let stepTriggeredSet = new Set();
+
+  // DOM Elements
+  const stage = document.getElementById("stage");
+  const ctx = stage.getContext("2d");
+  const timeline = document.getElementById("timeline");
+  const tctx = timeline.getContext("2d");
+  const audio = document.getElementById("audio");
+
+  const playBtn = document.getElementById("playBtn");
+  const previewBtn = document.getElementById("previewBtn");
+  const beatReadout = document.getElementById("beatReadout");
+  const statusText = document.getElementById("statusText");
+  const saveBtn = document.getElementById("saveBtn");
+  const unitSelect = document.getElementById("unitSelect");
+  const wheelSelect = document.getElementById("wheelSelect");
+  const onionBeatsInput = document.getElementById("onionBeatsInput");
+  const onionFutureChk = document.getElementById("onionFutureChk");
+  const hand0Btn = document.getElementById("hand0Btn");
+  const hand1Btn = document.getElementById("hand1Btn");
+  const boxSelectModeBtn = document.getElementById("boxSelectModeBtn");
+  const fileInput = document.getElementById("fileInput");
+  const previewSpeedRange = document.getElementById("previewSpeedRange");
+  const previewSpeedLbl = document.getElementById("previewSpeedLbl");
+  const rangeInfoText = document.getElementById("rangeInfoText");
+
+  // Web Audio synthesized SFX (identical waveform equations to Unity ProceduralSprites.cs!)
+  let audioCtx = null;
+  let popBuffer = null;
+  let critBuffer = null;
+
+  function ensureWebAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+      popBuffer = buildSynthBuffer(0.12, (i, samples, sr, state) => {
+        const norm = i / samples;
+        const freq = 560 + (1180 - 560) * norm;
+        state.p1 += (2 * Math.PI * freq) / sr;
+        const env = Math.sin(Math.min(1, norm * 8) * Math.PI * 0.5) * Math.pow(1 - norm, 1.8);
+        return (Math.sin(state.p1) * 0.7 + Math.sin(state.p1 * 2) * 0.25) * env * 0.35;
+      });
+      critBuffer = buildSynthBuffer(0.16, (i, samples, sr, state) => {
+        const norm = i / samples;
+        const f1 = 980 + (1760 - 980) * Math.min(1, norm * 2);
+        const f2 = f1 * 1.5;
+        state.p1 += (2 * Math.PI * f1) / sr;
+        state.p2 += (2 * Math.PI * f2) / sr;
+        const env = Math.sin(Math.min(1, norm * 10) * Math.PI * 0.5) * Math.pow(1 - norm, 1.5);
+        return (Math.sin(state.p1) * 0.6 + Math.sin(state.p2) * 0.4) * env * 0.34;
+      });
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+  }
+
+  function buildSynthBuffer(duration, sampleFn) {
+    const sr = audioCtx.sampleRate;
+    const samples = Math.round(sr * duration);
+    const buf = audioCtx.createBuffer(1, samples, sr);
+    const ch = buf.getChannelData(0);
+    const state = { p1: 0, p2: 0 };
+    for (let i = 0; i < samples; i++) {
+      ch[i] = sampleFn(i, samples, sr, state);
+    }
+    return buf;
+  }
+
+  function playHitSfx(isCrit) {
+    if (!sfxEnabled) return;
+    ensureWebAudio();
+    if (!audioCtx) return;
+    const src = audioCtx.createBufferSource();
+    src.buffer = isCrit ? critBuffer : popBuffer;
+    src.connect(audioCtx.destination);
+    src.start();
+  }
+
+  audio.addEventListener("loadedmetadata", () => {
+    if (Number.isFinite(audio.duration) && audio.duration > 1) {
+      songDuration = audio.duration;
+      const s = currentSongObj();
+      if (s) s.duration = Math.round(audio.duration * 1000) / 1000;
+      renderTimeline();
+    }
+  });
+
+  function setStatus(msg) {
+    statusText.textContent = msg;
+  }
+
+  function setDirty(flag) {
+    isDirty = flag;
+    saveBtn.textContent = flag ? "保存 *" : "保存";
+    saveBtn.classList.toggle("dirty", flag);
+  }
+
+  function pushUndo() {
+    undoStack.push(JSON.stringify(notes));
+    if (undoStack.length > 80) undoStack.shift();
+    redoStack = [];
+    setDirty(true);
+  }
+
+  function undo() {
+    if (undoStack.length === 0) return;
+    redoStack.push(JSON.stringify(notes));
+    notes = JSON.parse(undoStack.pop());
+    selectedNotes.clear();
+    recalcCounters();
+    renderAll();
+    setStatus("戻しました");
+  }
+
+  function redo() {
+    if (redoStack.length === 0) return;
+    undoStack.push(JSON.stringify(notes));
+    notes = JSON.parse(redoStack.pop());
+    selectedNotes.clear();
+    recalcCounters();
+    setDirty(true);
+    renderAll();
+    setStatus("やり直しました");
+  }
+
+  function recalcCounters() {
+    nextOrder = 1;
+    nextLongId = 1;
+    for (const n of notes) {
+      n.time = beatToSec(n.beat);
+      n.endTime = n.time;
+      const u = gridToUnity(n.gx, n.gy);
+      n.x = u.x; n.y = u.y; n.midX = u.x; n.midY = u.y; n.endX = u.x; n.endY = u.y;
+      if ((n.order || 0) >= nextOrder) nextOrder = (n.order || 0) + 1;
+      if ((n.longId || 0) >= nextLongId) nextLongId = (n.longId || 0) + 1;
+    }
+  }
+
+  function sortNotes() {
+    notes.sort((a, b) => a.time - b.time || a.hand - b.hand || (a.order || 0) - (b.order || 0));
+  }
+
+  function notesAtBeat(beat) {
+    return notes
+      .filter(n => Math.abs(n.beat - beat) < 1e-3)
+      .sort((a, b) => (a.order || 0) - (b.order || 0));
+  }
+
+  function findTopmostNoteAt(beat, gx, gy) {
+    const list = notesAtBeat(beat).filter(n => n.gx === gx && n.gy === gy);
+    return list.length > 0 ? list[list.length - 1] : null;
+  }
+
+  // =========================================================
+  // NOTE PLACEMENT & LONG NOTE STATE MACHINE
+  // =========================================================
+  function placeNoteAt(gx, gy) {
+    pushUndo();
+    currentBeat = quantizeBeat(currentBeat, unitDiv);
+    const u = gridToUnity(gx, gy);
+    let longId = 0;
+
+    if (selectedType === 2) {
+      longId = nextLongId++;
+      activeLongByHand[selectedHand] = longId;
+    } else if (selectedType === 3) {
+      longId = findTargetLongId(selectedHand, currentBeat);
+      if (longId === 0) {
+        longId = nextLongId++;
+        activeLongByHand[selectedHand] = longId;
+      }
+      const existingMid = notes.find(
+        n => n.longId === longId && n.type === 3 && Math.abs(n.beat - currentBeat) < 1e-3
+      );
+      if (existingMid) {
+        existingMid.gx = gx;
+        existingMid.gy = gy;
+        existingMid.x = u.x; existingMid.y = u.y;
+        existingMid.midX = u.x; existingMid.midY = u.y;
+        existingMid.endX = u.x; existingMid.endY = u.y;
+        existingMid.order = nextOrder++;
+        sortNotes();
+        renderAll();
+        setStatus(`中間点を移動 (${gx + 1}, ${gy + 1}) | 計 ${notes.length} ノーツ`);
+        return existingMid;
+      }
+    } else if (selectedType === 4 || selectedType === 5) {
+      const startNode = findOpenLongStart(selectedHand, currentBeat);
+      if (startNode) {
+        longId = startNode.longId;
+        const startLongIds = new Set(notes.filter(n => n.type === 2 && n.longId > 0).map(n => n.longId));
+        const orphansToDrop = new Set();
+        for (const n of notes) {
+          if (n.hand === selectedHand && n.type === 3 && n.beat > startNode.beat + 1e-4 && n.beat < currentBeat - 1e-4 && !startLongIds.has(n.longId)) {
+            const dupInTarget = notes.some(t => t !== n && t.longId === longId && t.type === 3 && Math.abs(t.beat - n.beat) < 1e-3);
+            if (dupInTarget) orphansToDrop.add(n);
+            else n.longId = longId;
+          }
+        }
+        if (orphansToDrop.size > 0) {
+          notes = notes.filter(n => !orphansToDrop.has(n));
+        }
+
+        const hasExistingMid = notes.some(
+          n => n.longId === longId && n.type === 3 && n.beat > startNode.beat + 1e-4 && n.beat < currentBeat - 1e-4
+        );
+        if (!hasExistingMid) {
+          const spanBeats = Math.max(1e-4, currentBeat - startNode.beat);
+          for (let k = 1; ; k++) {
+            const rawB = startNode.beat + k / unitDiv;
+            if (rawB >= currentBeat - 1e-4) break;
+            const qb = quantizeBeat(rawB, unitDiv);
+            if (qb <= startNode.beat + 1e-4 || qb >= currentBeat - 1e-4) continue;
+            const frac = Math.max(0, Math.min(1, (qb - startNode.beat) / spanBeats));
+            const mgx = Math.max(0, Math.min(GRID_COLS - 1, Math.round(startNode.gx + (gx - startNode.gx) * frac)));
+            const mgy = Math.max(0, Math.min(GRID_ROWS - 1, Math.round(startNode.gy + (gy - startNode.gy) * frac)));
+            const mu = gridToUnity(mgx, mgy);
+            notes.push({
+              type: 3,
+              hand: selectedHand,
+              beat: qb,
+              time: beatToSec(qb),
+              endTime: beatToSec(qb),
+              gx: mgx,
+              gy: mgy,
+              x: mu.x, y: mu.y, midX: mu.x, midY: mu.y, endX: mu.x, endY: mu.y,
+              longId,
+              order: nextOrder++
+            });
+          }
+        }
+      } else {
+        longId = activeLongByHand[selectedHand] || nextLongId++;
+      }
+      activeLongByHand[selectedHand] = 0;
+    }
+
+    const note = {
+      type: selectedType,
+      hand: selectedHand,
+      beat: currentBeat,
+      time: beatToSec(currentBeat),
+      endTime: beatToSec(currentBeat),
+      gx,
+      gy,
+      x: u.x, y: u.y, midX: u.x, midY: u.y, endX: u.x, endY: u.y,
+      longId,
+      order: nextOrder++
+    };
+    notes.push(note);
+    selectedNotes.clear();
+    selectedNotes.add(note);
+    sortNotes();
+    renderAll();
+    setStatus(`配置 (${gx + 1}, ${gy + 1}) | 計 ${notes.length} ノーツ`);
+    return note;
+  }
+
+  function findOpenLongStart(hand, beforeBeat) {
+    const starts = notes
+      .filter(n => n.hand === hand && n.type === 2 && n.longId > 0 && n.beat < beforeBeat - 1e-4)
+      .sort((a, b) => b.beat - a.beat);
+    for (const s of starts) {
+      const hasEnd = notes.some(n => n.longId === s.longId && (n.type === 4 || n.type === 5));
+      if (!hasEnd) return s;
+    }
+    return null;
+  }
+
+  function findTargetLongId(hand, beat) {
+    const boundsById = new Map();
+    for (const n of notes) {
+      if (n.hand === hand && n.longId > 0) {
+        const entry = boundsById.get(n.longId);
+        if (!entry) boundsById.set(n.longId, { minBeat: n.beat, maxBeat: n.beat });
+        else {
+          if (n.beat < entry.minBeat) entry.minBeat = n.beat;
+          if (n.beat > entry.maxBeat) entry.maxBeat = n.beat;
+        }
+      }
+    }
+    let bestSpanId = 0;
+    let bestSpanStart = -Infinity;
+    for (const [id, b] of boundsById.entries()) {
+      if (b.minBeat < beat - 1e-4 && beat < b.maxBeat - 1e-4 && b.minBeat > bestSpanStart) {
+        bestSpanStart = b.minBeat;
+        bestSpanId = id;
+      }
+    }
+    if (bestSpanId > 0) return bestSpanId;
+
+    const open = findOpenLongStart(hand, beat);
+    if (open) return open.longId;
+
+    const activeId = activeLongByHand[hand];
+    if (activeId > 0 && notes.some(n => n.hand === hand && n.longId === activeId)) {
+      return activeId;
+    }
+    return 0;
+  }
+
+  function deleteNote(note) {
+    if (!note) return;
+    pushUndo();
+    notes = notes.filter(n => n !== note);
+    selectedNotes.delete(note);
+    renderAll();
+    setStatus(`削除 | 計 ${notes.length} ノーツ`);
+  }
+
+  // =========================================================
+  // SELECTION & COPY / CUT / PASTE / MIRROR-PASTE
+  // =========================================================
+  function getEffectiveTargetNotes() {
+    if (selectedNotes.size > 0) {
+      return [...selectedNotes].filter(n => notes.includes(n));
+    }
+    if (rangeStartBeat !== null && rangeEndBeat !== null) {
+      const lo = Math.min(rangeStartBeat, rangeEndBeat) - 1e-4;
+      const hi = Math.max(rangeStartBeat, rangeEndBeat) + 1e-4;
+      return notes.filter(n => n.beat >= lo && n.beat <= hi);
+    }
+    return notesAtBeat(currentBeat);
+  }
+
+  function updateRangeUI() {
+    if (rangeStartBeat !== null && rangeEndBeat !== null) {
+      const lo = Math.min(rangeStartBeat, rangeEndBeat);
+      const hi = Math.max(rangeStartBeat, rangeEndBeat);
+      const count = notes.filter(n => n.beat >= lo - 1e-4 && n.beat <= hi + 1e-4).length;
+      rangeInfoText.textContent = `選択区間: ${lo.toFixed(2)}〜${hi.toFixed(2)}拍 (${count}個)`;
+    } else {
+      rangeInfoText.textContent = selectedNotes.size > 0 ? `選択中: ${selectedNotes.size}ノーツ` : "";
+    }
+  }
+
+  function copySelection(isCut = false) {
+    const targets = getEffectiveTargetNotes();
+    if (targets.length === 0) {
+      setStatus("コピー対象のノーツがありません");
+      return;
+    }
+    const baseBeat = (rangeStartBeat !== null && rangeEndBeat !== null && selectedNotes.size === 0)
+      ? Math.min(rangeStartBeat, rangeEndBeat)
+      : Math.min(...targets.map(n => n.beat));
+
+    clipboard = targets.map(n => ({
+      relBeat: Math.round((n.beat - baseBeat) * 10000) / 10000,
+      type: n.type,
+      hand: n.hand,
+      gx: n.gx,
+      gy: n.gy,
+      origLongId: n.longId || 0
+    }));
+
+    if (isCut) {
+      pushUndo();
+      const targetSet = new Set(targets);
+      notes = notes.filter(n => !targetSet.has(n));
+      selectedNotes.clear();
+      renderAll();
+      setStatus(`${clipboard.length} ノーツを切り取りました`);
+    } else {
+      setStatus(`${clipboard.length} ノーツをコピーしました`);
+    }
+  }
+
+  function pasteClipboard(mirror = false) {
+    if (clipboard.length === 0) {
+      setStatus("クリップボードが空です");
+      return;
+    }
+    pushUndo();
+    const anchorBeat = quantizeBeat(currentBeat, unitDiv);
+    const longIdRemap = new Map();
+    const newlyPasted = [];
+
+    for (const item of clipboard) {
+      const b = Math.min(maxBeat(), Math.round((anchorBeat + item.relBeat) * 10000) / 10000);
+      const gx = mirror ? (GRID_COLS - 1 - item.gx) : item.gx;
+      const gy = item.gy;
+      const hand = mirror ? (1 - item.hand) : item.hand;
+      const u = gridToUnity(gx, gy);
+
+      let newLid = 0;
+      if (item.origLongId > 0) {
+        if (!longIdRemap.has(item.origLongId)) {
+          longIdRemap.set(item.origLongId, nextLongId++);
+        }
+        newLid = longIdRemap.get(item.origLongId);
+      }
+
+      // Replace exact duplicate at same beat + hand + cell to prevent accidental double stacking
+      notes = notes.filter(n => !(Math.abs(n.beat - b) < 1e-3 && n.hand === hand && n.gx === gx && n.gy === gy && n.type === item.type));
+
+      const created = {
+        type: item.type,
+        hand,
+        longId: newLid,
+        beat: b,
+        time: beatToSec(b),
+        endTime: beatToSec(b),
+        gx,
+        gy,
+        x: u.x, y: u.y, midX: u.x, midY: u.y, endX: u.x, endY: u.y,
+        order: nextOrder++
+      };
+      notes.push(created);
+      newlyPasted.push(created);
+    }
+
+    selectedNotes = new Set(newlyPasted);
+    sortNotes();
+    renderAll();
+    setStatus(`${newlyPasted.length} ノーツを${mirror ? "左右・色反転して" : ""}貼り付けました`);
+  }
+
+  function transformSelectedNotes(fn, label) {
+    const targets = getEffectiveTargetNotes();
+    if (targets.length === 0) return;
+    pushUndo();
+    for (const n of targets) {
+      fn(n);
+      const u = gridToUnity(n.gx, n.gy);
+      n.x = u.x; n.y = u.y; n.midX = u.x; n.midY = u.y; n.endX = u.x; n.endY = u.y;
+    }
+    renderAll();
+    setStatus(`${targets.length} ノーツを${label}しました`);
+  }
+
+  function deleteSelectedNotes() {
+    const targets = getEffectiveTargetNotes();
+    if (targets.length === 0) return;
+    pushUndo();
+    const set = new Set(targets);
+    notes = notes.filter(n => !set.has(n));
+    selectedNotes.clear();
+    renderAll();
+    setStatus(`${targets.length} ノーツを削除しました`);
+  }
+
+  // =========================================================
+  // SONGS & CHART SERVER IO
+  // =========================================================
+  function buildExportPayload() {
+    sortNotes();
+    const outNotes = notes.map(n => {
+      const t = beatToSec(n.beat);
+      const u = gridToUnity(n.gx, n.gy);
+      return {
+        type: n.type,
+        hand: n.hand,
+        longId: n.longId || 0,
+        beat: Math.round(n.beat * 10000) / 10000,
+        time: t,
+        endTime: t,
+        gx: n.gx,
+        gy: n.gy,
+        x: u.x,
+        y: u.y,
+        midX: u.x,
+        midY: u.y,
+        endX: u.x,
+        endY: u.y
+      };
+    });
+
+    return {
+      songId: currentSongId,
+      difficulty: currentDiff,
+      approachTime: chartApproachTime,
+      bpm,
+      beatOffset,
+      notes: outNotes
+    };
+  }
+
+  function createInitialStartNote() {
+    const u = gridToUnity(0, 0);
+    const t = beatToSec(0);
+    return {
+      type: 0,
+      hand: 0,
+      longId: 0,
+      beat: 0,
+      time: t,
+      endTime: t,
+      gx: 0,
+      gy: 0,
+      x: u.x, y: u.y, midX: u.x, midY: u.y, endX: u.x, endY: u.y,
+      order: 1
+    };
+  }
+
+  function loadChartPayload(data) {
+    if (typeof data.bpm === "number" && data.bpm > 10) bpm = data.bpm;
+    if (typeof data.beatOffset === "number" && data.beatOffset >= 0) beatOffset = data.beatOffset;
+    chartApproachTime = (typeof data.approachTime === "number" && data.approachTime > 0.2)
+      ? data.approachTime
+      : (DIFF_DEFAULT_APPROACH[currentDiff] || 1.0);
+
+    notes = (data.notes || []).map((n, idx) => {
+      const b = typeof n.beat === "number" ? n.beat : secToBeat(n.time ?? beatOffset);
+      const gx = typeof n.gx === "number" ? n.gx : Math.max(0, Math.min(9, Math.round((n.x || 0) / 144 + 4.5)));
+      const gy = typeof n.gy === "number" ? n.gy : Math.max(0, Math.min(6, Math.round(3 - (n.y || 0) / 90)));
+      const u = gridToUnity(gx, gy);
+      const t = beatToSec(b);
+      return {
+        type: n.type || 0,
+        hand: n.hand || 0,
+        longId: n.longId || 0,
+        beat: b,
+        time: t,
+        endTime: t,
+        gx,
+        gy,
+        x: u.x, y: u.y, midX: u.x, midY: u.y, endX: u.x, endY: u.y,
+        order: idx + 1
+      };
+    });
+
+    if (notes.length === 0) {
+      notes.push(createInitialStartNote());
+    }
+    undoStack = [];
+    redoStack = [];
+    selectedNotes.clear();
+    rangeStartBeat = null;
+    rangeEndBeat = null;
+    activeLongByHand = [0, 0];
+    setDirty(false);
+    recalcCounters();
+    currentBeat = Math.min(currentBeat, maxBeat());
+    renderAll();
+  }
+
+  function renderSongListPopover() {
+    const container = document.getElementById("songListContainer");
+    container.innerHTML = "";
+    const cur = currentSongObj();
+    document.getElementById("currentSongLabel").textContent = cur ? (cur.title || cur.id) : currentSongId;
+
+    for (const s of songs) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "song-item-btn" + (s.id === currentSongId ? " current" : "");
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = (s.id === currentSongId ? "✓ " : "") + (s.title || s.id);
+      const metaSpan = document.createElement("span");
+      metaSpan.className = "song-item-bpm";
+      metaSpan.textContent = `${s.bpm} BPM`;
+      btn.append(nameSpan, metaSpan);
+      btn.addEventListener("click", async () => {
+        if (songPopover.hidePopover) songPopover.hidePopover();
+        if (s.id !== currentSongId) {
+          await switchSongOrDiff(s.id, currentDiff);
+        }
+      });
+      container.appendChild(btn);
+    }
+  }
+
+  function updateDiffButtonsUI() {
+    document.querySelectorAll("#diffButtons .diff-btn").forEach(btn => {
+      btn.classList.toggle("diff-active", btn.dataset.diff === currentDiff);
+    });
+  }
+
+  async function initFromServer() {
+    try {
+      const res = await fetch("/api/songs");
+      if (res.ok) {
+        const reg = await res.json();
+        if (Array.isArray(reg.songs) && reg.songs.length > 0) {
+          songs = reg.songs;
+        }
+        if (Array.isArray(reg.availableAudioFiles) && reg.availableAudioFiles.length > 0) {
+          availableAudioFiles = reg.availableAudioFiles;
+        }
+      }
+    } catch {
+      // Offline local fallback
+    }
+    currentSongId = songs[0].id;
+    renderSongListPopover();
+    await loadSongAndChart(currentSongId, currentDiff, true);
+  }
+
+  async function switchSongOrDiff(nextSongId, nextDiff) {
+    stopPlayback();
+    if (isDirty) {
+      const ok = confirm("未保存の変更があります。保存せずに切り替えますか？\n(キャンセルを押して「保存」できます)");
+      if (!ok) return;
+    }
+    await loadSongAndChart(nextSongId, nextDiff, nextSongId !== currentSongId);
+  }
+
+  async function loadSongAndChart(songId, diffKey, reloadAudio) {
+    currentSongId = songId;
+    currentDiff = diffKey;
+    const meta = currentSongObj();
+    if (meta) {
+      bpm = meta.bpm || 152.0;
+      beatOffset = meta.beatOffset ?? 0.3197;
+      songDuration = meta.duration || 92.855;
+      if (reloadAudio) {
+        audio.src = `/audio/${encodeURIComponent(meta.audioFile || "RhythmSong.ogg")}`;
+      }
+    }
+    renderSongListPopover();
+    updateDiffButtonsUI();
+
+    const storageKey = `dm_chart_v2_${songId}_${diffKey}`;
+    try {
+      const res = await fetch(`/api/chart/${encodeURIComponent(songId)}/${encodeURIComponent(diffKey)}`);
+      if (!res.ok) throw new Error(res.statusText);
+      const data = await res.json();
+      loadChartPayload(data);
+      setStatus(`${meta ? meta.title : songId} [${diffKey}] 読込 (${notes.length}ノーツ)`);
+    } catch {
+      const local = localStorage.getItem(storageKey);
+      if (local) {
+        loadChartPayload(JSON.parse(local));
+        setStatus(`${songId} [${diffKey}] (ローカル読込)`);
+      } else {
+        loadChartPayload({ notes: [], approachTime: DIFF_DEFAULT_APPROACH[diffKey] || 1.0 });
+        setStatus(`${songId} [${diffKey}] (新規)`);
+      }
+    }
+  }
+
+  async function saveChart() {
+    const payload = buildExportPayload();
+    const storageKey = `dm_chart_v2_${currentSongId}_${currentDiff}`;
+    localStorage.setItem(storageKey, JSON.stringify(payload));
+    try {
+      const res = await fetch(`/api/chart/${encodeURIComponent(currentSongId)}/${encodeURIComponent(currentDiff)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error(res.statusText);
+      setDirty(false);
+      setStatus(`Unityへ保存完了: ${currentSongId}_${currentDiff}.json (${notes.length}ノーツ)`);
+    } catch {
+      setDirty(false);
+      setStatus("ブラウザに一時保存しました (Unity反映はサーバー起動または書出を利用)");
+    }
+  }
+
+  // =========================================================
+  // SONG SETTINGS / ADD NEW SONG DIALOG
+  // =========================================================
+  let dialogMode = "edit"; // "edit" | "add"
+
+  function populateAudioSelect(selectedFile) {
+    const sel = document.getElementById("songAudioSelect");
+    sel.innerHTML = "";
+    const list = [...new Set([...availableAudioFiles, selectedFile].filter(Boolean))];
+    for (const f of list) {
+      const opt = document.createElement("option");
+      opt.value = f;
+      opt.textContent = f;
+      if (f === selectedFile) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+
+  function openSongDialog(mode) {
+    if (songPopover.hidePopover) songPopover.hidePopover();
+    dialogMode = mode;
+    const titleEl = document.getElementById("songDialogTitle");
+    const idInput = document.getElementById("songIdInput");
+    const titleInput = document.getElementById("songTitleInput");
+    const bpmInput = document.getElementById("songBpmInput");
+    const offsetInput = document.getElementById("songOffsetInput");
+    const appInput = document.getElementById("songApproachInput");
+
+    if (mode === "edit") {
+      const cur = currentSongObj();
+      titleEl.textContent = "現在の曲の設定";
+      idInput.value = cur.id;
+      idInput.disabled = true;
+      titleInput.value = cur.title || cur.id;
+      populateAudioSelect(cur.audioFile || "RhythmSong.ogg");
+      bpmInput.value = bpm;
+      offsetInput.value = beatOffset;
+      appInput.value = chartApproachTime;
+    } else {
+      titleEl.textContent = "新しい曲を追加";
+      idInput.disabled = false;
+      idInput.value = `Song${songs.length + 1}`;
+      titleInput.value = `New Song ${songs.length + 1}`;
+      populateAudioSelect(availableAudioFiles[0] || "RhythmSong.ogg");
+      bpmInput.value = 150;
+      offsetInput.value = 0.0;
+      appInput.value = DIFF_DEFAULT_APPROACH[currentDiff] || 1.0;
+    }
+    songDialog.showModal();
+  }
+
+  document.getElementById("editSongBtn").addEventListener("click", () => openSongDialog("edit"));
+  document.getElementById("addSongBtn").addEventListener("click", () => openSongDialog("add"));
+  document.getElementById("songDialogCancelBtn").addEventListener("click", () => songDialog.close());
+
+  document.getElementById("uploadAudioBtn").addEventListener("click", () => {
+    document.getElementById("audioUploadInput").click();
+  });
+
+  document.getElementById("audioUploadInput").addEventListener("change", async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const buf = await file.arrayBuffer();
+      const res = await fetch(`/api/upload-audio?filename=${encodeURIComponent(file.name)}`, {
+        method: "POST",
+        body: buf
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const out = await res.json();
+      if (Array.isArray(out.availableAudioFiles)) availableAudioFiles = out.availableAudioFiles;
+      populateAudioSelect(out.audioFile);
+      const base = out.audioFile.replace(/\.[^.]+$/, "");
+      if (dialogMode === "add") {
+        document.getElementById("songIdInput").value = base.replace(/[^A-Za-z0-9_\-]/g, "_");
+        document.getElementById("songTitleInput").value = base;
+      }
+      setStatus(`音声ファイル ${out.audioFile} を追加しました`);
+    } catch (err) {
+      alert("音声のアップロードに失敗しました (サーバー起動中か確認してください): " + err.message);
+    }
+    e.target.value = "";
+  });
+
+  document.getElementById("songForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const idVal = document.getElementById("songIdInput").value.trim().replace(/[^A-Za-z0-9_\-]/g, "_");
+    const titleVal = document.getElementById("songTitleInput").value.trim() || idVal;
+    const audioVal = document.getElementById("songAudioSelect").value || "RhythmSong.ogg";
+    const bpmVal = parseFloat(document.getElementById("songBpmInput").value) || 152.0;
+    const offsetVal = parseFloat(document.getElementById("songOffsetInput").value) || 0.0;
+    const appVal = parseFloat(document.getElementById("songApproachInput").value) || 1.0;
+
+    if (!idVal) return;
+
+    const paletteA = ["#142878", "#5A1266", "#0D5C56", "#6B1D2F"];
+    const paletteB = ["#E000C8", "#00D8FF", "#FFB800", "#FF3B6B"];
+    const pIdx = songs.length % paletteA.length;
+
+    if (dialogMode === "add") {
+      if (songs.some(s => s.id === idVal)) {
+        alert("同じ曲IDが既に存在します。別の曲IDを指定してください。");
+        return;
+      }
+      songs.push({
+        id: idVal,
+        title: titleVal,
+        audioFile: audioVal,
+        bpm: bpmVal,
+        beatOffset: offsetVal,
+        duration: 95.0,
+        jacketColorA: paletteA[pIdx],
+        jacketColorB: paletteB[pIdx]
+      });
+    } else {
+      const cur = currentSongObj();
+      if (cur) {
+        cur.title = titleVal;
+        cur.audioFile = audioVal;
+        cur.bpm = bpmVal;
+        cur.beatOffset = offsetVal;
+      }
+      bpm = bpmVal;
+      beatOffset = offsetVal;
+      chartApproachTime = appVal;
+      recalcCounters();
+      setDirty(true);
+    }
+
+    try {
+      await fetch("/api/songs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ songs })
+      });
+    } catch {
+      // Offline fallback
+    }
+
+    songDialog.close();
+    renderSongListPopover();
+    if (dialogMode === "add") {
+      await loadSongAndChart(idVal, currentDiff, true);
+      await saveChart();
+    } else {
+      audio.src = `/audio/${encodeURIComponent(audioVal)}`;
+      await saveChart();
+      renderAll();
+    }
+  });
+
+  // =========================================================
+  // RENDERING: EDIT MODE & UNITY-IDENTICAL 60FPS PREVIEW MODE
+  // =========================================================
+  function renderAll() {
+    if (playMode === "preview") {
+      renderPreviewStage(previewSongTime);
+    } else {
+      renderEditStage();
+    }
+    renderTimeline();
+    updateReadout();
+    updateRangeUI();
+  }
+
+  function updateReadout() {
+    const dispBeat = playMode === "preview" ? secToBeat(previewSongTime) : currentBeat;
+    const bar = Math.floor(dispBeat / 4) + 1;
+    const beatInBar = (dispBeat % 4).toFixed(2);
+    const sec = (playMode === "preview" ? previewSongTime : beatToSec(currentBeat)).toFixed(2);
+    beatReadout.textContent = `${bar}:${beatInBar} / ${sec}s`;
+  }
+
+  function drawPlayfieldFrame() {
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, REF_W, REF_H);
+
+    // Exact 18px NeonMagenta (#FF00CC) border
+    ctx.fillStyle = "#FF00CC";
+    ctx.fillRect(0, 0, REF_W, 18);
+    ctx.fillRect(0, REF_H - 18, REF_W, 18);
+    ctx.fillRect(0, 0, 18, REF_H);
+    ctx.fillRect(REF_W - 18, 0, 18, REF_H);
+
+    // Exact 96x96 corner triangles at 28px inset (bottom-left & top-right)
+    ctx.beginPath();
+    ctx.moveTo(28, REF_H - 28);
+    ctx.lineTo(28 + 96, REF_H - 28);
+    ctx.lineTo(28, REF_H - 28 - 96);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(REF_W - 28, 28);
+    ctx.lineTo(REF_W - 28 - 96, 28);
+    ctx.lineTo(REF_W - 28, 28 + 96);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Group long notes by longId sorted by time
+  function collectLongGroups() {
+    const map = new Map();
+    for (const n of notes) {
+      if (n.longId > 0) {
+        if (!map.has(n.longId)) map.set(n.longId, []);
+        map.get(n.longId).push(n);
+      }
+    }
+    for (const grp of map.values()) {
+      grp.sort((a, b) => a.time - b.time || a.beat - b.beat);
+    }
+    return map;
+  }
+
+  function sampleLongGroupByBeat(group, targetBeat) {
+    if (targetBeat <= group[0].beat) {
+      const p = gridToCanvas(group[0].gx, group[0].gy);
+      return { cx: p.cx, cy: p.cy };
+    }
+    for (let i = 0; i < group.length - 1; i++) {
+      const a = group[i];
+      const b = group[i + 1];
+      if (targetBeat <= b.beat + 1e-4) {
+        const t = Math.max(0, Math.min(1, (targetBeat - a.beat) / Math.max(1e-4, b.beat - a.beat)));
+        const pA = gridToCanvas(a.gx, a.gy);
+        const pB = gridToCanvas(b.gx, b.gy);
+        return { cx: pA.cx + (pB.cx - pA.cx) * t, cy: pA.cy + (pB.cy - pA.cy) * t };
+      }
+    }
+    const last = group[group.length - 1];
+    const p = gridToCanvas(last.gx, last.gy);
+    return { cx: p.cx, cy: p.cy };
+  }
+
+  function sampleLongGroupByTime(group, targetTime) {
+    if (targetTime <= group[0].time) return unityToCanvas(group[0].x, group[0].y);
+    for (let i = 0; i < group.length - 1; i++) {
+      const a = group[i];
+      const b = group[i + 1];
+      if (targetTime <= b.time + 1e-4) {
+        const t = Math.max(0, Math.min(1, (targetTime - a.time) / Math.max(0.001, b.time - a.time)));
+        const pA = unityToCanvas(a.x, a.y);
+        const pB = unityToCanvas(b.x, b.y);
+        return { cx: pA.cx + (pB.cx - pA.cx) * t, cy: pA.cy + (pB.cy - pA.cy) * t };
+      }
+    }
+    const last = group[group.length - 1];
+    return unityToCanvas(last.x, last.y);
+  }
+
+  // Draws trimmed Long Note tube + large 72px chevrons (identical to Unity UpdateLongSegmentsTrim)
+  function drawTrimmedLongSpan(group, trimTime, alpha, brightnessFactor) {
+    if (group.length < 2) return;
+    const hand = group[0].hand;
+    const baseRgb = hand === 0 ? [0, 240, 255] : [255, 232, 0];
+    const outerCol = `rgb(${Math.round(baseRgb[0] * brightnessFactor)}, ${Math.round(baseRgb[1] * brightnessFactor)}, ${Math.round(baseRgb[2] * brightnessFactor)})`;
+    const chevF = Math.min(1, brightnessFactor * 1.05);
+    const chevCol = `rgba(${Math.round(baseRgb[0] * chevF)}, ${Math.round(baseRgb[1] * chevF)}, ${Math.round(baseRgb[2] * chevF)}, 0.96)`;
+
+    const activeSegs = [];
+    for (let i = 0; i < group.length - 1; i++) {
+      const nA = group[i];
+      const nB = group[i + 1];
+      if (trimTime !== null && trimTime >= nB.time - 0.0005) continue; // Already traversed -> disappears!
+
+      const pA = unityToCanvas(nA.x, nA.y);
+      const pB = unityToCanvas(nB.x, nB.y);
+      let frac = 0;
+      let startPt = pA;
+      if (trimTime !== null && trimTime > nA.time) {
+        frac = Math.max(0, Math.min(1, (trimTime - nA.time) / Math.max(0.001, nB.time - nA.time)));
+        startPt = {
+          cx: pA.cx + (pB.cx - pA.cx) * frac,
+          cy: pA.cy + (pB.cy - pA.cy) * frac
+        };
+      }
+      activeSegs.push({ pA, pB, startPt, frac });
+    }
+
+    if (activeSegs.length === 0) return;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Layer 1: Outer colored capsule segments (119px)
+    ctx.strokeStyle = outerCol;
+    ctx.lineWidth = LONG_OUTER_W;
+    for (const seg of activeSegs) {
+      ctx.beginPath();
+      ctx.moveTo(seg.startPt.cx, seg.startPt.cy);
+      ctx.lineTo(seg.pB.cx, seg.pB.cy);
+      ctx.stroke();
+    }
+
+    // Layer 2: Inner black cutout (84px)
+    ctx.strokeStyle = "#000000";
+    ctx.lineWidth = LONG_INNER_W;
+    for (const seg of activeSegs) {
+      ctx.beginPath();
+      ctx.moveTo(seg.startPt.cx, seg.startPt.cy);
+      ctx.lineTo(seg.pB.cx, seg.pB.cy);
+      ctx.stroke();
+    }
+
+    // Layer 3: Large 72x72 directional chevrons (fixed positions, disappearing as traversed)
+    ctx.fillStyle = chevCol;
+    for (const seg of activeSegs) {
+      const dx = seg.pB.cx - seg.pA.cx;
+      const dy = seg.pB.cy - seg.pA.cy;
+      const fullLen = Math.hypot(dx, dy);
+      if (fullLen < 34) continue;
+      const ang = Math.atan2(dy, dx);
+      const count = Math.max(1, Math.floor(fullLen / CHEVRON_SPACING));
+      for (let c = 1; c <= count; c++) {
+        const t = c / (count + 1);
+        if (t <= seg.frac + 0.02) continue; // Already passed -> disappears!
+        const cx = seg.pA.cx + dx * t;
+        const cy = seg.pA.cy + dy * t;
+        drawLargeChevron(cx, cy, ang, CHEVRON_SIZE);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawLargeChevron(cx, cy, angleRad, size) {
+    // Matches ProceduralSprites.CreateTriangleSprite(96): (0.88,0.50), (0.16,0.88), (0.16,0.12)
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angleRad);
+    ctx.beginPath();
+    ctx.moveTo((0.88 - 0.5) * size, 0);
+    ctx.lineTo((0.16 - 0.5) * size, (0.88 - 0.5) * size);
+    ctx.lineTo((0.16 - 0.5) * size, (0.12 - 0.5) * size);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Exact Unity note head rendering (124px thick ring, 141px hollow star, etc.)
+  function drawUnityNoteHead(n, cx, cy, alpha, isEditMode) {
+    const col = COLORS[n.hand];
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = col;
+    ctx.fillStyle = col;
+
+    if (n.type === 1 || n.type === 5) {
+      // Critical (1) or LongEndCritical (5): 141px hollow star (in edit mode, fill inner dot on LongEndCritical to distinguish from Crit)
+      drawUnityHollowStar(cx, cy, 141, isEditMode && n.type === 5);
+    } else {
+      // Thick ring: 124px * midR(0.355) = 44.02px radius, stroke width 124 * 0.20 = 24.8px
+      ctx.lineWidth = 24.8;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 44.0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (n.type === 2) {
+        // LongStart: 32px center dot (radius 14.7px)
+        ctx.beginPath();
+        ctx.arc(cx, cy, 14.7, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (n.type === 4) {
+        // LongEnd: 72px thin inner ring (radius 31.7px, width 4.5px)
+        ctx.lineWidth = 5.0;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 31.5, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (n.type === 3 && isEditMode) {
+        // In Edit Mode only: subtle inner diamond hint so charter can distinguish LongMid from Tap at a glance
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 17);
+        ctx.lineTo(cx + 17, cy);
+        ctx.lineTo(cx, cy + 17);
+        ctx.lineTo(cx - 17, cy);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawUnityHollowStar(cx, cy, spriteSize, showEndBadge) {
+    const outerR = 0.41 * spriteSize;
+    const innerR = 0.19 * spriteSize;
+    ctx.lineWidth = 0.084 * spriteSize;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + i * (Math.PI / 5);
+      const r = i % 2 === 0 ? outerR : innerR;
+      const px = cx + Math.cos(ang) * r;
+      const py = cy + Math.sin(ang) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    if (showEndBadge) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawApproachRing(cx, cy, hand, scale, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = COLORS[hand];
+    ctx.lineWidth = 6.3 * scale;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 55.4 * scale, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------
+  // A. EDIT MODE RENDERER
+  // ---------------------------------------------------------
+  function renderEditStage() {
+    drawPlayfieldFrame();
+
+    // 10x7 snapping grid (at exact Unity coordinates)
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.09)";
+    ctx.lineWidth = 1.5;
+    for (let gx = 0; gx < GRID_COLS; gx++) {
+      const p0 = gridToCanvas(gx, 0);
+      const p1 = gridToCanvas(gx, GRID_ROWS - 1);
+      ctx.beginPath(); ctx.moveTo(p0.cx, p0.cy); ctx.lineTo(p1.cx, p1.cy); ctx.stroke();
+    }
+    for (let gy = 0; gy < GRID_ROWS; gy++) {
+      const p0 = gridToCanvas(0, gy);
+      const p1 = gridToCanvas(GRID_COLS - 1, gy);
+      ctx.beginPath(); ctx.moveTo(p0.cx, p0.cy); ctx.lineTo(p1.cx, p1.cy); ctx.stroke();
+    }
+
+    // Hover grid cell indicator
+    if (hoverGrid && !marqueeRect) {
+      const hp = gridToCanvas(hoverGrid.gx, hoverGrid.gy);
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+      ctx.setLineDash([6, 6]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(hp.cx, hp.cy, 50, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const curSec = beatToSec(currentBeat);
+    const longGroups = collectLongGroups();
+    const activeLongInterpolated = [];
+
+    // Draw Long Note tubes (trimmed dynamically at currentBeat during active span, or dimmed in onion window!)
+    for (const grp of longGroups.values()) {
+      const minB = grp[0].beat;
+      const maxB = grp[grp.length - 1].beat;
+      const pastVisible = (currentBeat > maxB + 1e-4 && currentBeat <= maxB + onionBeats + 1e-4);
+      const futureVisible = showFutureOnion && (currentBeat < minB - 1e-4 && minB - currentBeat <= onionBeats + 1e-4);
+      const isCurrentSpan = (currentBeat >= minB - 1e-4 && currentBeat <= maxB + 1e-4);
+
+      if (!isCurrentSpan && !pastVisible && !futureVisible) continue;
+
+      if (isCurrentSpan) {
+        // Trim already-passed segments up to currentBeat so charter sees exact remaining path!
+        const trimT = (currentBeat > minB + 1e-4 && currentBeat < maxB - 1e-4) ? curSec : null;
+        drawTrimmedLongSpan(grp, trimT, 0.94, 0.85);
+        if (grp.length >= 2) {
+          const pt = sampleLongGroupByBeat(grp, currentBeat);
+          activeLongInterpolated.push({ hand: grp[0].hand, cx: pt.cx, cy: pt.cy });
+          // Show white TrackOrb position at currentBeat
+          ctx.save();
+          ctx.fillStyle = "#FFFFFF";
+          ctx.beginPath();
+          ctx.arc(pt.cx, pt.cy, TRACK_ORB_SIZE * 0.46, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      } else {
+        drawTrimmedLongSpan(grp, null, 0.22, 0.72);
+      }
+    }
+
+    // Simultaneous white guide lines at currentBeat
+    const curNotes = notesAtBeat(currentBeat);
+    ctx.save();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
+    ctx.lineWidth = 6;
+    for (let i = 0; i < curNotes.length; i++) {
+      for (let j = i + 1; j < curNotes.length; j++) {
+        if (curNotes[i].hand !== curNotes[j].hand) {
+          const pA = gridToCanvas(curNotes[i].gx, curNotes[i].gy);
+          const pB = gridToCanvas(curNotes[j].gx, curNotes[j].gy);
+          ctx.beginPath(); ctx.moveTo(pA.cx, pA.cy); ctx.lineTo(pB.cx, pB.cy); ctx.stroke();
+        }
+      }
+      if (curNotes[i].type === 0 || curNotes[i].type === 1) {
+        for (const al of activeLongInterpolated) {
+          if (al.hand !== curNotes[i].hand) {
+            const pA = gridToCanvas(curNotes[i].gx, curNotes[i].gy);
+            ctx.beginPath(); ctx.moveTo(pA.cx, pA.cy); ctx.lineTo(al.cx, al.cy); ctx.stroke();
+          }
+        }
+      }
+    }
+    ctx.restore();
+
+    // Adjustable Onion-skin transparent notes (past & optional future)
+    if (onionBeats > 0.001) {
+      const onionList = notes
+        .filter(n => {
+          const diff = currentBeat - n.beat;
+          if (diff > 1e-3 && diff <= onionBeats + 1e-4) return true;
+          if (showFutureOnion && diff < -1e-3 && -diff <= onionBeats + 1e-4) return true;
+          return false;
+        })
+        .sort((a, b) => a.beat - b.beat || (a.order || 0) - (b.order || 0));
+
+      for (const n of onionList) {
+        const dist = Math.abs(currentBeat - n.beat);
+        const norm = Math.max(0, Math.min(1, 1 - dist / Math.max(0.1, onionBeats)));
+        const alpha = 0.11 + norm * 0.32;
+        const p = gridToCanvas(n.gx, n.gy);
+        drawUnityNoteHead(n, p.cx, p.cy, alpha, true);
+        if (n.beat > currentBeat) {
+          // Dashed outer ring to distinguish future transparent notes from past notes
+          ctx.save();
+          ctx.strokeStyle = COLORS[n.hand];
+          ctx.globalAlpha = alpha * 0.9;
+          ctx.setLineDash([8, 8]);
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(p.cx, p.cy, 66, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
+    // Current beat notes (100% opacity) + selection highlight ring
+    for (const n of curNotes) {
+      const p = gridToCanvas(n.gx, n.gy);
+      drawUnityNoteHead(n, p.cx, p.cy, 1.0, true);
+      if (selectedNotes.has(n)) {
+        ctx.save();
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.setLineDash([10, 6]);
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(p.cx, p.cy, 68, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Marquee selection box
+    if (marqueeRect) {
+      ctx.save();
+      const x = Math.min(marqueeRect.x0, marqueeRect.x1);
+      const y = Math.min(marqueeRect.y0, marqueeRect.y1);
+      const w = Math.abs(marqueeRect.x1 - marqueeRect.x0);
+      const h = Math.abs(marqueeRect.y1 - marqueeRect.y0);
+      ctx.fillStyle = "rgba(0, 240, 255, 0.12)";
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.85)";
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeRect(x, y, w, h);
+      ctx.restore();
+    }
+  }
+
+  // ---------------------------------------------------------
+  // B. 60FPS GAME-ACCURATE PREVIEW RENDERER
+  // ---------------------------------------------------------
+  function effectivePreviewApproach() {
+    return Math.max(0.25, Math.min(2.6, chartApproachTime / Math.max(0.5, Math.min(2.5, previewSpeedMult))));
+  }
+
+  function renderPreviewStage(tNow) {
+    drawPlayfieldFrame();
+
+    const approach = effectivePreviewApproach();
+    const longGroups = collectLongGroups();
+
+    // 1. Active Long Note Spans (spawned as soon as first node enters approach window; trimmed dynamically; removed at EndTime!)
+    const activeSpans = [];
+    for (const grp of longGroups.values()) {
+      if (grp.length < 2) continue;
+      const startT = grp[0].time;
+      const endT = grp[grp.length - 1].time;
+      if (tNow >= startT - approach && tNow < endT) {
+        const holdingNow = tNow >= startT - 0.02 && tNow <= endT;
+        drawTrimmedLongSpan(grp, tNow, 1.0, holdingNow ? 1.0 : 0.76);
+        activeSpans.push({ grp, hand: grp[0].hand, startT, endT });
+      }
+    }
+
+    // Collect currently visible unjudged notes (tNow in [n.time - approach, n.time])
+    const liveNotes = [];
+    for (const n of notes) {
+      if (tNow >= n.time - approach && tNow <= n.time) {
+        liveNotes.push(n);
+      }
+    }
+
+    // 2. Simultaneous white guide lines (6px, alpha 0.30 -> 0.92)
+    ctx.save();
+    ctx.lineWidth = 6;
+    for (let i = 0; i < liveNotes.length; i++) {
+      const a = liveNotes[i];
+      for (let j = i + 1; j < liveNotes.length; j++) {
+        const b = liveNotes[j];
+        if (a.hand !== b.hand && Math.abs(a.time - b.time) <= 0.02) {
+          const remain = Math.min(a.time, b.time) - tNow;
+          const frac = Math.max(0, Math.min(1, 1 - remain / approach));
+          ctx.strokeStyle = `rgba(255, 255, 255, ${(0.30 + 0.62 * frac).toFixed(3)})`;
+          const pA = unityToCanvas(a.x, a.y);
+          const pB = unityToCanvas(b.x, b.y);
+          ctx.beginPath(); ctx.moveTo(pA.cx, pA.cy); ctx.lineTo(pB.cx, pB.cy); ctx.stroke();
+        }
+      }
+      if (a.type === 0 || a.type === 1) {
+        for (const sp of activeSpans) {
+          if (sp.hand !== a.hand && a.time > sp.startT + 0.02 && a.time <= sp.endT + 0.02) {
+            const remain = a.time - tNow;
+            const frac = Math.max(0, Math.min(1, 1 - remain / approach));
+            ctx.strokeStyle = `rgba(255, 255, 255, ${(0.30 + 0.62 * frac).toFixed(3)})`;
+            const pA = unityToCanvas(a.x, a.y);
+            const pL = sampleLongGroupByTime(sp.grp, a.time);
+            ctx.beginPath(); ctx.moveTo(pA.cx, pA.cy); ctx.lineTo(pL.cx, pL.cy); ctx.stroke();
+          }
+        }
+      }
+    }
+    ctx.restore();
+
+    // 3. Notes Layer: Note heads + shrinking Approach Rings (2.35x -> 1.0x, alpha 0.25 -> 0.95)
+    for (const n of liveNotes) {
+      const p = unityToCanvas(n.x, n.y);
+      // In real gameplay, LongMid looks identical to Tap (124px thick ring + approach ring, no diamond)
+      drawUnityNoteHead(n, p.cx, p.cy, 1.0, false);
+      const remain = n.time - tNow;
+      const frac = Math.max(0, Math.min(1, 1 - remain / approach));
+      const scale = 2.35 + (1.0 - 2.35) * frac;
+      const alpha = 0.25 + (0.95 - 0.25) * frac;
+      drawApproachRing(p.cx, p.cy, n.hand, scale, alpha);
+    }
+
+    // 4. Effects Layer: White TrackOrbs (60x60), Hit Bursts, Floating Judge Labels
+    for (const sp of activeSpans) {
+      if (tNow >= sp.startT && tNow < sp.endT) {
+        const orb = sampleLongGroupByTime(sp.grp, tNow);
+        ctx.save();
+        ctx.fillStyle = "#FFFFFF";
+        ctx.beginPath();
+        ctx.arc(orb.cx, orb.cy, TRACK_ORB_SIZE * 0.46, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    for (const b of previewBursts) {
+      const t = Math.max(0, Math.min(1, b.elapsed / b.duration));
+      const ease = 1 - (1 - t) * (1 - t);
+      const scale = 0.55 + (1.55 - 0.55) * ease;
+      ctx.save();
+      ctx.globalAlpha = 1 - t;
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = 6 * scale;
+      ctx.beginPath();
+      ctx.arc(b.cx, b.cy, 58 * scale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const j of previewJudges) {
+      const t = Math.max(0, Math.min(1, j.elapsed / j.duration));
+      ctx.save();
+      ctx.globalAlpha = 1 - t * t;
+      ctx.fillStyle = j.color;
+      ctx.font = "bold 32px -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(j.label, j.cx, j.cy - 45 - t * 38);
+      ctx.restore();
+    }
+
+    // 5. Top Progress Bar & Game HUD (Song Title left, Hopping Combo center, Score right)
+    const progFrac = Math.max(0, Math.min(1, tNow / Math.max(1, songDuration)));
+    ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.fillRect(18, 18, REF_W - 36, 5);
+    ctx.fillStyle = "#00F0FF";
+    ctx.fillRect(18, 18, (REF_W - 36) * progFrac, 5);
+
+    const songMeta = currentSongObj();
+    const dispTitle = songMeta ? (songMeta.title || songMeta.id) : currentSongId;
+    ctx.save();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "bold 32px -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillText(`曲名:${dispTitle}`, 80, 64);
+
+    ctx.textAlign = "right";
+    ctx.fillText(`Score:${previewScore}`, REF_W - 120, 64);
+
+    // Center Combo with exact non-jittery hop offset!
+    let jumpOffsetY = 0;
+    if (previewComboJumping) {
+      const jt = Math.max(0, Math.min(1, previewComboJumpElapsed / COMBO_JUMP_DUR));
+      jumpOffsetY = Math.sin(jt * Math.PI) * COMBO_JUMP_HEIGHT;
+    }
+    ctx.font = "bold 56px -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(String(previewCombo), REF_W * 0.5, 68 - jumpOffsetY);
+    ctx.restore();
+  }
+
+  // =========================================================
+  // TIMELINE RENDERING (WITH ZOOM & RANGE SELECTION)
+  // =========================================================
+  function getTimelineBeatWindow() {
+    const total = maxBeat();
+    const span = total / timelineZoom;
+    if (timelineZoom <= 1) return { startB: 0, endB: total, span };
+    const focus = playMode === "preview" ? secToBeat(previewSongTime) : currentBeat;
+    if (focus < timelineCenterBeat - span * 0.45 || focus > timelineCenterBeat + span * 0.45) {
+      timelineCenterBeat = focus;
+    }
+    const startB = Math.max(0, Math.min(total - span, timelineCenterBeat - span * 0.5));
+    return { startB, endB: startB + span, span };
+  }
+
+  function beatToTimelineX(b, w, win) {
+    return ((b - win.startB) / Math.max(1e-4, win.span)) * w;
+  }
+
+  function timelineXToBeat(px, w, win) {
+    const frac = Math.max(0, Math.min(1, px / Math.max(1, w)));
+    return win.startB + frac * win.span;
+  }
+
+  function renderTimeline() {
+    const rect = timeline.getBoundingClientRect();
+    if (rect.width > 0 && timeline.width !== Math.round(rect.width)) {
+      timeline.width = Math.round(rect.width);
+    }
+    const w = timeline.width;
+    const h = timeline.height;
+    const win = getTimelineBeatWindow();
+
+    tctx.fillStyle = "#101018";
+    tctx.fillRect(0, 0, w, h);
+
+    // Range selection highlight band
+    if (rangeStartBeat !== null && rangeEndBeat !== null) {
+      const lo = Math.min(rangeStartBeat, rangeEndBeat);
+      const hi = Math.max(rangeStartBeat, rangeEndBeat);
+      const x0 = beatToTimelineX(lo, w, win);
+      const x1 = beatToTimelineX(hi, w, win);
+      tctx.fillStyle = "rgba(0, 240, 255, 0.18)";
+      tctx.fillRect(x0, 0, Math.max(2, x1 - x0), h);
+      tctx.strokeStyle = "rgba(0, 240, 255, 0.75)";
+      tctx.lineWidth = 1.5;
+      tctx.strokeRect(x0, 0, Math.max(2, x1 - x0), h);
+    }
+
+    // Measure lines & bar numbers
+    const firstBarBeat = Math.floor(win.startB / 4) * 4;
+    const barStep = win.span > 180 ? 16 : (win.span > 90 ? 8 : 4);
+    tctx.font = "10px -apple-system, sans-serif";
+    tctx.textAlign = "left";
+    tctx.textBaseline = "top";
+
+    for (let b = firstBarBeat; b <= win.endB; b += 4) {
+      if (b < win.startB) continue;
+      const x = beatToTimelineX(b, w, win);
+      tctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+      tctx.lineWidth = 1;
+      tctx.beginPath(); tctx.moveTo(x, 0); tctx.lineTo(x, h); tctx.stroke();
+
+      if (b % barStep === 0) {
+        tctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+        tctx.fillText(String(Math.floor(b / 4) + 1), x + 3, 2);
+      }
+    }
+
+    // Note dots
+    for (const n of notes) {
+      if (n.beat < win.startB - 1 || n.beat > win.endB + 1) continue;
+      const x = beatToTimelineX(n.beat, w, win);
+      const y = n.hand === 0 ? h * 0.42 : h * 0.76;
+      tctx.fillStyle = COLORS[n.hand];
+      tctx.beginPath();
+      tctx.arc(x, y, n.type === 1 || n.type === 5 ? 4.0 : 2.8, 0, Math.PI * 2);
+      tctx.fill();
+    }
+
+    // Playhead
+    const headBeat = playMode === "preview" ? secToBeat(previewSongTime) : currentBeat;
+    const px = beatToTimelineX(headBeat, w, win);
+    tctx.strokeStyle = "#FF00CC";
+    tctx.lineWidth = 2.5;
+    tctx.beginPath(); tctx.moveTo(px, 0); tctx.lineTo(px, h); tctx.stroke();
+  }
+
+  // =========================================================
+  // PLAYBACK LOOPS (STEP EDIT PLAYBACK & 60FPS GAME PREVIEW)
+  // =========================================================
+  function stopPlayback() {
+    if (playMode === "stopped") return;
+    const wasPreview = playMode === "preview";
+    playMode = "stopped";
+    if (!audio.paused) audio.pause();
+    playBtn.textContent = "▶";
+    previewBtn.classList.remove("preview-active");
+    previewBtn.textContent = "👁 プレビュー";
+    if (wasPreview) {
+      currentBeat = quantizeBeat(secToBeat(previewSongTime), unitDiv);
+    } else {
+      currentBeat = quantizeBeat(secToBeat(audio.currentTime), unitDiv);
+    }
+    renderAll();
+  }
+
+  function startStepPlay() {
+    if (playMode === "step") {
+      stopPlayback();
+      return;
+    }
+    stopPlayback();
+    ensureWebAudio();
+    const startSec = beatToSec(currentBeat);
+    stepTriggeredSet = new Set(notes.filter(n => n.time < startSec - 0.01));
+    audio.playbackRate = parseFloat(document.getElementById("rateSelect").value) || 1.0;
+    audio.currentTime = startSec;
+    audio.play().then(() => {
+      playMode = "step";
+      playBtn.textContent = "⏸";
+      requestAnimationFrame(stepPlaybackTick);
+    }).catch(() => {
+      setStatus("音声ファイルを再生できません (サーバー起動を確認してください)");
+    });
+  }
+
+  function stepPlaybackTick() {
+    if (playMode !== "step" || audio.paused) {
+      if (playMode === "step") stopPlayback();
+      return;
+    }
+    const curT = audio.currentTime;
+    for (const n of notes) {
+      if (!stepTriggeredSet.has(n) && curT >= n.time) {
+        stepTriggeredSet.add(n);
+        playHitSfx(n.type === 1 || n.type === 5);
+      }
+    }
+    const rawBeat = secToBeat(curT);
+    const snappedBeat = Math.max(0, Math.min(maxBeat(), Math.round((Math.floor(rawBeat * unitDiv) / unitDiv) * 10000) / 10000));
+    if (snappedBeat !== currentBeat) {
+      currentBeat = snappedBeat;
+      renderAll();
+    }
+    requestAnimationFrame(stepPlaybackTick);
+  }
+
+  function toggleGamePreview() {
+    if (playMode === "preview") {
+      stopPlayback();
+      return;
+    }
+    stopPlayback();
+    ensureWebAudio();
+
+    const startSec = Math.max(0, beatToSec(currentBeat) - (currentBeat === 0 ? beatOffset : 0));
+    previewSongTime = startSec;
+    previewLastFramePerf = performance.now();
+    previewTriggeredSet = new Set(notes.filter(n => n.time < startSec - 0.005));
+    previewBursts = [];
+    previewJudges = [];
+    previewCombo = previewTriggeredSet.size;
+    previewScore = 0;
+    previewComboJumping = false;
+    previewComboJumpElapsed = 0;
+    previewComboJumpPending = false;
+
+    playMode = "preview";
+    previewBtn.classList.add("preview-active");
+    previewBtn.textContent = "⏹ プレビュー停止";
+
+    audio.playbackRate = parseFloat(document.getElementById("rateSelect").value) || 1.0;
+    audio.currentTime = startSec;
+    audio.play().catch(() => {
+      // Even without audio file loaded, allow silent visual 60fps preview!
+    });
+    requestAnimationFrame(previewTick);
+  }
+
+  function triggerPreviewComboHop() {
+    if (!previewComboJumping) {
+      previewComboJumping = true;
+      previewComboJumpElapsed = 0;
+      previewComboJumpPending = false;
+    } else {
+      previewComboJumpPending = true;
+    }
+  }
+
+  function previewTick(nowPerf) {
+    if (playMode !== "preview") return;
+    const rate = parseFloat(document.getElementById("rateSelect").value) || 1.0;
+    const dt = Math.min(0.1, Math.max(0, (nowPerf - previewLastFramePerf) / 1000)) * rate;
+    previewLastFramePerf = nowPerf;
+
+    if (!audio.paused && Number.isFinite(audio.currentTime)) {
+      previewSongTime = audio.currentTime;
+    } else {
+      previewSongTime += dt;
+    }
+
+    // Trigger exact autoplay hits at note times
+    for (const n of notes) {
+      if (!previewTriggeredSet.has(n) && previewSongTime >= n.time) {
+        previewTriggeredSet.add(n);
+        const isCrit = (n.type === 1 || n.type === 5);
+        playHitSfx(isCrit);
+
+        previewCombo++;
+        triggerPreviewComboHop();
+        const mult = 1 + Math.min(0.5, previewCombo * 0.01);
+        previewScore += Math.round((isCrit ? 500 : 300) * mult);
+
+        const p = unityToCanvas(n.x, n.y);
+        previewBursts.push({ cx: p.cx, cy: p.cy, color: COLORS[n.hand], elapsed: 0, duration: 0.24 });
+        previewJudges.push({
+          cx: p.cx,
+          cy: p.cy,
+          label: isCrit ? "CRITICAL!" : "PERFECT!",
+          color: isCrit ? "rgb(110,255,255)" : "rgb(255,240,90)",
+          elapsed: 0,
+          duration: 0.48
+        });
+      }
+    }
+
+    // Advance combo hop without jitter
+    if (previewComboJumping) {
+      previewComboJumpElapsed += dt / Math.max(0.25, rate);
+      if (previewComboJumpElapsed >= COMBO_JUMP_DUR) {
+        if (previewComboJumpPending && previewCombo > 0) {
+          previewComboJumpElapsed = 0;
+          previewComboJumpPending = false;
+        } else {
+          previewComboJumping = false;
+          previewComboJumpElapsed = 0;
+          previewComboJumpPending = false;
+        }
+      }
+    }
+
+    // Advance bursts & judge texts
+    for (let i = previewBursts.length - 1; i >= 0; i--) {
+      previewBursts[i].elapsed += dt;
+      if (previewBursts[i].elapsed >= previewBursts[i].duration) previewBursts.splice(i, 1);
+    }
+    for (let i = previewJudges.length - 1; i >= 0; i--) {
+      previewJudges[i].elapsed += dt;
+      if (previewJudges[i].elapsed >= previewJudges[i].duration) previewJudges.splice(i, 1);
+    }
+
+    renderAll();
+
+    if (previewSongTime >= songDuration + 0.5) {
+      stopPlayback();
+      return;
+    }
+    requestAnimationFrame(previewTick);
+  }
+
+  // =========================================================
+  // STAGE & TIMELINE INTERACTIONS
+  // =========================================================
+  function getStageCoords(e) {
+    const rect = stage.getBoundingClientRect();
+    return {
+      cx: ((e.clientX - rect.left) / rect.width) * stage.width,
+      cy: ((e.clientY - rect.top) / rect.height) * stage.height
+    };
+  }
+
+  stage.addEventListener("contextmenu", e => e.preventDefault());
+
+  stage.addEventListener("mousedown", e => {
+    if (playMode === "preview") {
+      stopPlayback();
+      return;
+    }
+
+    const { cx, cy } = getStageCoords(e);
+    const { gx, gy } = canvasToGrid(cx, cy);
+
+    if (e.button === 2) {
+      const target = findTopmostNoteAt(currentBeat, gx, gy);
+      if (target) deleteNote(target);
+      return;
+    }
+    if (e.button !== 0) return;
+
+    const existing = findTopmostNoteAt(currentBeat, gx, gy);
+
+    // Shift+Click or Box Select mode -> Marquee / multi-select
+    if (e.shiftKey || boxSelectMode) {
+      if (existing && e.shiftKey) {
+        if (selectedNotes.has(existing)) selectedNotes.delete(existing);
+        else selectedNotes.add(existing);
+        renderAll();
+        return;
+      }
+      if (!existing) {
+        if (!e.shiftKey) selectedNotes.clear();
+        marqueeRect = { x0: cx, y0: cy, x1: cx, y1: cy };
+        renderAll();
+        return;
+      }
+    }
+
+    if (existing) {
+      if (!selectedNotes.has(existing)) {
+        selectedNotes.clear();
+        selectedNotes.add(existing);
+      }
+      draggingNotes = [...selectedNotes].map(n => ({ note: n, origGx: n.gx, origGy: n.gy }));
+      dragAnchorGrid = { gx, gy };
+      dragSnapshotTaken = false;
+      renderAll();
+    } else {
+      const created = placeNoteAt(gx, gy);
+      draggingNotes = [{ note: created, origGx: created.gx, origGy: created.gy }];
+      dragAnchorGrid = { gx, gy };
+      dragSnapshotTaken = true;
+    }
+  });
+
+  window.addEventListener("mousemove", e => {
+    if (e.target === stage) {
+      const { cx, cy } = getStageCoords(e);
+      hoverGrid = canvasToGrid(cx, cy);
+      if (!draggingNotes && !marqueeRect && playMode === "stopped") {
+        renderEditStage();
+      }
+    } else {
+      hoverGrid = null;
+    }
+
+    if (marqueeRect) {
+      const { cx, cy } = getStageCoords(e);
+      marqueeRect.x1 = cx;
+      marqueeRect.y1 = cy;
+      const minX = Math.min(marqueeRect.x0, marqueeRect.x1);
+      const maxX = Math.max(marqueeRect.x0, marqueeRect.x1);
+      const minY = Math.min(marqueeRect.y0, marqueeRect.y1);
+      const maxY = Math.max(marqueeRect.y0, marqueeRect.y1);
+
+      const cur = notesAtBeat(currentBeat);
+      for (const n of cur) {
+        const p = gridToCanvas(n.gx, n.gy);
+        if (p.cx >= minX && p.cx <= maxX && p.cy >= minY && p.cy <= maxY) {
+          selectedNotes.add(n);
+        }
+      }
+      renderAll();
+      return;
+    }
+
+    if (draggingNotes && dragAnchorGrid) {
+      const { cx, cy } = getStageCoords(e);
+      const { gx, gy } = canvasToGrid(cx, cy);
+      const dgx = gx - dragAnchorGrid.gx;
+      const dgy = gy - dragAnchorGrid.gy;
+      let changed = false;
+
+      for (const item of draggingNotes) {
+        const ngx = Math.max(0, Math.min(GRID_COLS - 1, item.origGx + dgx));
+        const ngy = Math.max(0, Math.min(GRID_ROWS - 1, item.origGy + dgy));
+        if (item.note.gx !== ngx || item.note.gy !== ngy) {
+          if (!dragSnapshotTaken) {
+            pushUndo();
+            dragSnapshotTaken = true;
+          }
+          const u = gridToUnity(ngx, ngy);
+          item.note.gx = ngx;
+          item.note.gy = ngy;
+          item.note.x = u.x; item.note.y = u.y;
+          item.note.midX = u.x; item.note.midY = u.y;
+          item.note.endX = u.x; item.note.endY = u.y;
+          changed = true;
+        }
+      }
+      if (changed) renderAll();
+    } else if (isSelectingTimelineRange) {
+      const b = getTimelineBeatFromMouse(e);
+      rangeStartBeat = Math.min(timelineRangeAnchorBeat, b);
+      rangeEndBeat = Math.max(timelineRangeAnchorBeat, b);
+      selectedNotes.clear();
+      renderAll();
+    } else if (isScrubbingTimeline) {
+      scrubTimeline(e);
+    }
+  });
+
+  window.addEventListener("mouseup", () => {
+    draggingNotes = null;
+    dragAnchorGrid = null;
+    dragSnapshotTaken = false;
+    if (marqueeRect) {
+      marqueeRect = null;
+      renderAll();
+    }
+    isScrubbingTimeline = false;
+    isSelectingTimelineRange = false;
+  });
+
+  function stepBeatByWheel(dir) {
+    if (playMode !== "stopped") stopPlayback();
+    currentBeat = quantizeBeat(currentBeat + dir / wheelDiv, wheelDiv);
+    audio.currentTime = beatToSec(currentBeat);
+    renderAll();
+  }
+
+  function handleWheelStep(e) {
+    e.preventDefault();
+    if ((e.ctrlKey || e.altKey) && e.currentTarget === timeline) {
+      const levels = [1, 2, 4, 8];
+      const idx = levels.indexOf(timelineZoom);
+      const nextIdx = Math.max(0, Math.min(levels.length - 1, idx + (e.deltaY < 0 ? 1 : -1)));
+      setTimelineZoom(levels[nextIdx]);
+      return;
+    }
+    wheelAccum += e.deltaY;
+    clearTimeout(wheelResetTimer);
+    wheelResetTimer = setTimeout(() => { wheelAccum = 0; }, 150);
+    if (Math.abs(wheelAccum) >= 45) {
+      const dir = wheelAccum > 0 ? 1 : -1;
+      wheelAccum = 0;
+      stepBeatByWheel(dir);
+    }
+  }
+
+  stage.addEventListener("wheel", handleWheelStep, { passive: false });
+  timeline.addEventListener("wheel", handleWheelStep, { passive: false });
+
+  function getTimelineBeatFromMouse(e) {
+    const rect = timeline.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / Math.max(1, rect.width)) * timeline.width;
+    const win = getTimelineBeatWindow();
+    return quantizeBeat(timelineXToBeat(px, timeline.width, win), unitDiv);
+  }
+
+  function scrubTimeline(e) {
+    if (playMode !== "stopped") stopPlayback();
+    currentBeat = getTimelineBeatFromMouse(e);
+    audio.currentTime = beatToSec(currentBeat);
+    renderAll();
+  }
+
+  timeline.addEventListener("mousedown", e => {
+    if (e.shiftKey) {
+      if (playMode !== "stopped") stopPlayback();
+      isSelectingTimelineRange = true;
+      timelineRangeAnchorBeat = getTimelineBeatFromMouse(e);
+      rangeStartBeat = timelineRangeAnchorBeat;
+      rangeEndBeat = timelineRangeAnchorBeat;
+      selectedNotes.clear();
+      renderAll();
+      return;
+    }
+    isScrubbingTimeline = true;
+    scrubTimeline(e);
+  });
+
+  // =========================================================
+  // UI BINDINGS & KEYBOARD SHORTCUTS
+  // =========================================================
+  playBtn.addEventListener("click", startStepPlay);
+  previewBtn.addEventListener("click", toggleGamePreview);
+
+  document.getElementById("rateSelect").addEventListener("change", e => {
+    audio.playbackRate = parseFloat(e.target.value) || 1.0;
+  });
+
+  const sfxToggleBtn = document.getElementById("sfxToggleBtn");
+  sfxToggleBtn.addEventListener("click", () => {
+    sfxEnabled = !sfxEnabled;
+    sfxToggleBtn.classList.toggle("cyan-active", sfxEnabled);
+    sfxToggleBtn.textContent = sfxEnabled ? "🔊" : "🔇";
+  });
+
+  document.querySelectorAll("#diffButtons .diff-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.diff !== currentDiff) {
+        switchSongOrDiff(currentSongId, btn.dataset.diff);
+      }
+    });
+  });
+
+  unitSelect.addEventListener("change", () => {
+    unitDiv = parseInt(unitSelect.value, 10);
+    currentBeat = quantizeBeat(currentBeat, unitDiv);
+    audio.currentTime = beatToSec(currentBeat);
+    renderAll();
+  });
+
+  wheelSelect.addEventListener("change", () => {
+    wheelDiv = parseInt(wheelSelect.value, 10);
+  });
+
+  function setOnionBeats(val) {
+    onionBeats = Math.max(0, Math.min(16, Math.round(val * 4) / 4));
+    onionBeatsInput.value = onionBeats;
+    renderAll();
+  }
+  document.getElementById("onionDecBtn").addEventListener("click", () => setOnionBeats(onionBeats - (onionBeats > 1 ? 0.5 : 0.25)));
+  document.getElementById("onionIncBtn").addEventListener("click", () => setOnionBeats(onionBeats + (onionBeats >= 1 ? 0.5 : 0.25)));
+  onionBeatsInput.addEventListener("change", () => setOnionBeats(parseFloat(onionBeatsInput.value) || 0));
+  onionFutureChk.addEventListener("change", () => {
+    showFutureOnion = onionFutureChk.checked;
+    renderAll();
+  });
+
+  previewSpeedRange.addEventListener("input", () => {
+    previewSpeedMult = parseFloat(previewSpeedRange.value) || 1.0;
+    const eff = effectivePreviewApproach();
+    previewSpeedLbl.textContent = `プレビュー速度: ${previewSpeedMult.toFixed(2)}x (${eff.toFixed(2)}s)`;
+    if (playMode === "preview") renderAll();
+  });
+
+  function selectHand(h) {
+    selectedHand = h;
+    hand0Btn.className = h === 0 ? "cyan-active" : "";
+    hand1Btn.className = h === 1 ? "active" : "";
+  }
+  hand0Btn.addEventListener("click", () => selectHand(0));
+  hand1Btn.addEventListener("click", () => selectHand(1));
+
+  function selectType(t) {
+    selectedType = t;
+    boxSelectMode = false;
+    boxSelectModeBtn.classList.remove("cyan-active");
+    document.querySelectorAll(".tool-btn").forEach(btn => {
+      btn.classList.toggle("active", parseInt(btn.dataset.type, 10) === t);
+    });
+  }
+  document.querySelectorAll(".tool-btn").forEach(btn => {
+    btn.addEventListener("click", () => selectType(parseInt(btn.dataset.type, 10)));
+  });
+
+  boxSelectModeBtn.addEventListener("click", () => {
+    boxSelectMode = !boxSelectMode;
+    boxSelectModeBtn.classList.toggle("cyan-active", boxSelectMode);
+  });
+
+  document.getElementById("copyBtn").addEventListener("click", () => copySelection(false));
+  document.getElementById("cutBtn").addEventListener("click", () => copySelection(true));
+  document.getElementById("pasteBtn").addEventListener("click", () => pasteClipboard(false));
+  document.getElementById("pasteMirrorBtn").addEventListener("click", () => pasteClipboard(true));
+  document.getElementById("flipHandBtn").addEventListener("click", () => transformSelectedNotes(n => { n.hand = 1 - n.hand; }, "色入替"));
+  document.getElementById("mirrorXBtn").addEventListener("click", () => transformSelectedNotes(n => { n.gx = GRID_COLS - 1 - n.gx; }, "左右反転"));
+
+  document.getElementById("markInBtn").addEventListener("click", () => {
+    rangeStartBeat = currentBeat;
+    if (rangeEndBeat === null || rangeEndBeat < rangeStartBeat) rangeEndBeat = currentBeat;
+    selectedNotes.clear();
+    renderAll();
+  });
+  document.getElementById("markOutBtn").addEventListener("click", () => {
+    rangeEndBeat = currentBeat;
+    if (rangeStartBeat === null || rangeStartBeat > rangeEndBeat) rangeStartBeat = currentBeat;
+    selectedNotes.clear();
+    renderAll();
+  });
+  document.getElementById("clearRangeBtn").addEventListener("click", () => {
+    rangeStartBeat = null;
+    rangeEndBeat = null;
+    selectedNotes.clear();
+    renderAll();
+  });
+
+  function setTimelineZoom(z) {
+    timelineZoom = z;
+    timelineCenterBeat = playMode === "preview" ? secToBeat(previewSongTime) : currentBeat;
+    document.querySelectorAll(".zoom-btn").forEach(b => {
+      b.classList.toggle("active", parseInt(b.dataset.zoom, 10) === z);
+    });
+    renderTimeline();
+  }
+  document.querySelectorAll(".zoom-btn").forEach(btn => {
+    btn.addEventListener("click", () => setTimelineZoom(parseInt(btn.dataset.zoom, 10)));
+  });
+
+  saveBtn.addEventListener("click", saveChart);
+  document.getElementById("undoBtn").addEventListener("click", undo);
+  document.getElementById("redoBtn").addEventListener("click", redo);
+
+  document.getElementById("clearBtn").addEventListener("click", () => {
+    if (!confirm(`${currentSongId} [${currentDiff}] を全消去しますか？`)) return;
+    pushUndo();
+    notes = [createInitialStartNote()];
+    selectedNotes.clear();
+    activeLongByHand = [0, 0];
+    recalcCounters();
+    renderAll();
+  });
+
+  document.getElementById("exportBtn").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(buildExportPayload(), null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${currentSongId}_${currentDiff}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  document.getElementById("importBtn").addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    file.text().then(text => {
+      pushUndo();
+      loadChartPayload(JSON.parse(text));
+      setDirty(true);
+      setStatus(`${file.name} を読込 (${notes.length}ノーツ)`);
+    });
+    fileInput.value = "";
+  });
+
+  window.addEventListener("keydown", e => {
+    if (songDialog.open) return;
+    if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+
+    const mod = e.metaKey || e.ctrlKey;
+    const key = e.key.toLowerCase();
+
+    if (mod && key === "s") {
+      e.preventDefault();
+      saveChart();
+      return;
+    }
+    if (mod && key === "z" && !e.shiftKey) {
+      e.preventDefault();
+      undo();
+      return;
+    }
+    if ((mod && key === "y") || (mod && key === "z" && e.shiftKey)) {
+      e.preventDefault();
+      redo();
+      return;
+    }
+    if (mod && key === "c") {
+      e.preventDefault();
+      copySelection(false);
+      return;
+    }
+    if (mod && key === "x") {
+      e.preventDefault();
+      copySelection(true);
+      return;
+    }
+    if (mod && key === "v") {
+      e.preventDefault();
+      pasteClipboard(e.shiftKey);
+      return;
+    }
+
+    if (e.code === "Space") {
+      e.preventDefault();
+      if (playMode === "preview") stopPlayback();
+      else startStepPlay();
+      return;
+    }
+    if (key === "p") {
+      e.preventDefault();
+      toggleGamePreview();
+      return;
+    }
+    if (key === "s" && !mod) {
+      boxSelectMode = !boxSelectMode;
+      boxSelectModeBtn.classList.toggle("cyan-active", boxSelectMode);
+      return;
+    }
+    if (key === "f") {
+      transformSelectedNotes(n => { n.hand = 1 - n.hand; }, "色入替");
+      return;
+    }
+    if (key === "m") {
+      transformSelectedNotes(n => { n.gx = GRID_COLS - 1 - n.gx; }, "左右反転");
+      return;
+    }
+    if (key === "i") {
+      document.getElementById("markInBtn").click();
+      return;
+    }
+    if (key === "o") {
+      document.getElementById("markOutBtn").click();
+      return;
+    }
+    if (e.key === "Delete" || e.key === "Backspace") {
+      if (selectedNotes.size > 0 || (rangeStartBeat !== null && rangeEndBeat !== null)) {
+        e.preventDefault();
+        deleteSelectedNotes();
+      }
+      return;
+    }
+    if (e.key === "Escape") {
+      if (playMode !== "stopped") stopPlayback();
+      else {
+        selectedNotes.clear();
+        rangeStartBeat = null;
+        rangeEndBeat = null;
+        renderAll();
+      }
+      return;
+    }
+
+    if (key === "q") selectHand(0);
+    if (key === "w") selectHand(1);
+    if (["1", "2", "3", "4", "5", "6"].includes(e.key)) {
+      selectType(parseInt(e.key, 10) - 1);
+    }
+    if (e.key === "ArrowRight") stepBeatByWheel(1);
+    if (e.key === "ArrowLeft") stepBeatByWheel(-1);
+  });
+
+  window.addEventListener("resize", renderTimeline);
+
+  // Initialize
+  const initEff = effectivePreviewApproach();
+  previewSpeedLbl.textContent = `プレビュー速度: 1.00x (${initEff.toFixed(2)}s)`;
+  initFromServer();
+})();
+</script>
+</body>
+</html>
