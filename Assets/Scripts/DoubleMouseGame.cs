@@ -73,6 +73,8 @@ namespace DoubleMouse
         private float _captureIgnoreTimer = 0f;
 
         private Font _uiFont;
+        private Font _resultFont;
+        private Font _quanticoBoldFont;
         private Sprite _crosshairSprite;
         private Sprite _roundedRectSprite;
         private Sprite _circleSprite;
@@ -83,6 +85,15 @@ namespace DoubleMouse
         private Sprite _diamondSprite;
         private Sprite _hexButtonSprite;
         private Sprite _softResultBgSprite;
+        private Sprite _resultBgSprite;
+        private Sprite _judgePerfectSprite;
+        private Sprite _judgeGreatSprite;
+        private Sprite _judgeGoodSprite;
+        private Sprite _judgeMissSprite;
+        private Sprite _rankSSprite;
+        private Sprite _rankASprite;
+        private Sprite _rankBSprite;
+        private Sprite _rankCSprite;
         private Sprite _leftTriSprite;
         private Sprite _rightTriSprite;
         private readonly Sprite[] _diffEmblemSprites = new Sprite[RhythmDifficultyInfo.Count];
@@ -136,6 +147,7 @@ namespace DoubleMouse
         private Image _loadingStarFrame;
         private Image _loadingJacketArt;
         private TransitionPhase _transitionPhase = TransitionPhase.None;
+        private ScreenState _transitionTargetScreen = ScreenState.Playing;
         private float _transitionTimer;
 
         private RectTransform _centerJacketRoot;
@@ -178,13 +190,11 @@ namespace DoubleMouse
 
         // Result UI
         private Image _resultBgImage;
+        private Image _resultJacketStarFrame;
+        private Image _resultJacketArt;
         private Image _resultDiffEmblem;
-        private Text _resultSongTitleText;
-        private Text _resultDiffLabelText;
-        private Text _resultRankText;
-        private Image _resultRankCircle;
+        private Image _resultRankImage;
         private Text _resultRateText;
-        private Text _resultScoreComboText;
         private Text _resultPerfectValueText;
         private Text _resultGreatValueText;
         private Text _resultGoodValueText;
@@ -222,6 +232,12 @@ namespace DoubleMouse
                 new[] { "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "Meiryo", "MS Gothic", "Segoe UI", "Arial" },
                 48
             );
+            _resultFont = Resources.Load<Font>("Fonts/Quantico-BoldItalic")
+                ?? Resources.Load<Font>("Fonts/Quantico-Bold")
+                ?? _uiFont;
+            _quanticoBoldFont = Resources.Load<Font>("Fonts/Quantico-Bold")
+                ?? _resultFont
+                ?? _uiFont;
 
             _crosshairSprite = ProceduralSprites.CreateCrosshairSprite(256);
             _roundedRectSprite = ProceduralSprites.CreateRoundedRectSprite(192, 36);
@@ -233,16 +249,23 @@ namespace DoubleMouse
             _diamondSprite = ProceduralSprites.CreateDiamondSprite(512);
             _hexButtonSprite = ProceduralSprites.CreateBorderedHexagonSprite(1000, 640, 28f);
             _softResultBgSprite = ProceduralSprites.CreateSoftResultBgSprite(960, 540);
+            _resultBgSprite = LoadSpriteFromResources("UI/ResultBackground");
+            _judgePerfectSprite = LoadSpriteFromResources("UI/Judge_Perfect");
+            _judgeGreatSprite = LoadSpriteFromResources("UI/Judge_Great");
+            _judgeGoodSprite = LoadSpriteFromResources("UI/Judge_Good");
+            _judgeMissSprite = LoadSpriteFromResources("UI/Judge_Miss");
+            _rankSSprite = LoadSpriteFromResources("UI/Rank_S");
+            _rankASprite = LoadSpriteFromResources("UI/Rank_A");
+            _rankBSprite = LoadSpriteFromResources("UI/Rank_B");
+            _rankCSprite = LoadSpriteFromResources("UI/Rank_C");
             _leftTriSprite = ProceduralSprites.CreateDiagonalTriangleSprite(1280, 720, true);
             _rightTriSprite = ProceduralSprites.CreateDiagonalTriangleSprite(1280, 720, false);
 
             for (int i = 0; i < RhythmDifficultyInfo.Count; i++)
             {
                 var diff = (RhythmDifficulty)i;
-                var tex = Resources.Load<Texture2D>($"UI/Diff_{RhythmDifficultyInfo.GetFileKey(diff)}");
-                _diffEmblemSprites[i] = tex != null
-                    ? Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f)
-                    : ProceduralSprites.CreateDifficultyEmblemSprite(diff, 256);
+                _diffEmblemSprites[i] = LoadSpriteFromResources($"UI/Diff_{RhythmDifficultyInfo.GetFileKey(diff)}")
+                    ?? ProceduralSprites.CreateDifficultyEmblemSprite(diff, 256);
             }
 
             _sfxSource = gameObject.AddComponent<AudioSource>();
@@ -385,6 +408,10 @@ namespace DoubleMouse
             {
                 _transitionPhase = TransitionPhase.None;
                 if (_transitionPanel != null) _transitionPanel.SetActive(false);
+                if (_transitionTargetScreen == ScreenState.Result)
+                {
+                    SetScreen(ScreenState.Result);
+                }
                 return;
             }
 
@@ -774,19 +801,20 @@ namespace DoubleMouse
                 new Vector2(410f, 160f),
                 110,
                 Color.white,
-                FontStyle.Bold,
+                FontStyle.Normal,
                 TextAnchor.MiddleCenter
             );
+            _diffNameText.font = _quanticoBoldFont;
             _diffNameText.horizontalOverflow = HorizontalWrapMode.Overflow;
             Color diffOutlineCol = RhythmDifficultyInfo.GetInnerBadgeColor(_selectedDifficulty);
             _diffNameOutlineOuter = _diffNameText.gameObject.AddComponent<Outline>();
             _diffNameOutlineOuter.effectColor = diffOutlineCol;
-            _diffNameOutlineOuter.effectDistance = new Vector2(6f, -6f);
+            _diffNameOutlineOuter.effectDistance = new Vector2(12f, -12f);
             _diffNameOutlineOuter.useGraphicAlpha = true;
 
             _diffNameOutlineInner = _diffNameText.gameObject.AddComponent<Outline>();
             _diffNameOutlineInner.effectColor = diffOutlineCol;
-            _diffNameOutlineInner.effectDistance = new Vector2(3f, -3f);
+            _diffNameOutlineInner.effectDistance = new Vector2(6f, -6f);
             _diffNameOutlineInner.useGraphicAlpha = true;
 
             var diffNextBtn = CreateIconButton(
@@ -814,7 +842,7 @@ namespace DoubleMouse
             );
             var titleShadow = _selectedSongTitleText.gameObject.AddComponent<Shadow>();
             titleShadow.effectColor = new Color(0f, 0f, 0f, 0.72f);
-            titleShadow.effectDistance = new Vector2(2f, -2f);
+            titleShadow.effectDistance = new Vector2(4f, -4f);
 
             // Center Song Carousel: ◀ [PrevJacket] [CenterJacket] [NextJacket] ▶
             var songPrevArrow = CreateIconButton(
@@ -1397,7 +1425,8 @@ namespace DoubleMouse
                 _crosshairSprite,
                 _circleSprite,
                 _popClip,
-                _finishClip
+                _finishClip,
+                _quanticoBoldFont
             );
             _rhythmController.OnFinished += OnRhythmFinished;
         }
@@ -1409,143 +1438,82 @@ namespace DoubleMouse
         {
             _resultPanel = CreatePanel("RhythmResultPanel", _viewportRect);
 
-            var customResultBg = Resources.Load<Sprite>("Images/ResultBackground");
             _resultBgImage = CreateImage(
                 "ResultBackground",
                 _resultPanel.transform,
-                customResultBg != null ? customResultBg : _softResultBgSprite,
+                _resultBgSprite != null ? _resultBgSprite : _softResultBgSprite,
                 Color.white
             );
             StretchFull(_resultBgImage.rectTransform);
             _resultBgImage.raycastTarget = false;
 
-            // Top-left song & difficulty header card
-            var songBadge = CreateImage("ResultSongCard", _resultPanel.transform, _roundedRectSprite, new Color32(28, 14, 48, 220));
-            songBadge.type = Image.Type.Sliced;
-            songBadge.rectTransform.anchoredPosition = new Vector2(-540f, 430f);
-            songBadge.rectTransform.sizeDelta = new Vector2(740f, 120f);
-            songBadge.raycastTarget = false;
+            // Left side: Song Jacket + Difficulty Icon at bottom-right of jacket
+            BuildJacketDisplay(
+                "ResultJacket",
+                _resultPanel.transform,
+                new Vector2(-522f, 9f),
+                660f,
+                538f,
+                out _resultJacketStarFrame,
+                out _resultJacketArt
+            );
 
-            _resultDiffEmblem = CreateImage("ResultDiffEmblem", songBadge.transform, _diffEmblemSprites[0], Color.white);
-            _resultDiffEmblem.rectTransform.anchoredPosition = new Vector2(-290f, 0f);
-            _resultDiffEmblem.rectTransform.sizeDelta = new Vector2(92f, 92f);
+            _resultDiffEmblem = CreateImage("ResultDiffEmblem", _resultPanel.transform, _diffEmblemSprites[0], Color.white);
+            _resultDiffEmblem.rectTransform.anchoredPosition = new Vector2(-178f, -172f);
+            _resultDiffEmblem.rectTransform.sizeDelta = new Vector2(290f, 290f);
             _resultDiffEmblem.preserveAspect = true;
             _resultDiffEmblem.raycastTarget = false;
 
-            _resultSongTitleText = CreateText("ResultSongTitle", songBadge.transform, "RhythmSong", new Vector2(46f, 18f), new Vector2(540f, 50f), 36, Color.white, FontStyle.Bold, TextAnchor.MiddleLeft);
-            _resultDiffLabelText = CreateText("ResultDiffLabel", songBadge.transform, "StarDust", new Vector2(46f, -24f), new Vector2(540f, 36f), 24, CyanArrowColor, FontStyle.Bold, TextAnchor.MiddleLeft);
+            // Right side: Rank emblem inside crown diamond
+            _resultRankImage = CreateImage("ResultRankImage", _resultPanel.transform, _rankSSprite, Color.white);
+            _resultRankImage.rectTransform.anchoredPosition = new Vector2(480f, 294f);
+            _resultRankImage.rectTransform.sizeDelta = new Vector2(118f, 114f);
+            _resultRankImage.preserveAspect = true;
+            _resultRankImage.raycastTarget = false;
 
-            // Center-left circular Rank medallion
-            _resultRankCircle = CreateImage("RankCircle", _resultPanel.transform, _circleSprite, new Color(0.24f, 0.12f, 0.36f, 0.48f));
-            _resultRankCircle.rectTransform.anchoredPosition = new Vector2(-340f, -10f);
-            _resultRankCircle.rectTransform.sizeDelta = new Vector2(340f, 340f);
-            _resultRankCircle.raycastTarget = false;
-
-            var rankRingSprite = ProceduralSprites.CreateThinRingSprite(512);
-            var rankRingOuter = CreateImage("RankRingOuter", _resultRankCircle.transform, rankRingSprite, new Color(1f, 0.92f, 0.55f, 0.90f));
-            rankRingOuter.rectTransform.sizeDelta = new Vector2(332f, 332f);
-            rankRingOuter.raycastTarget = false;
-
-            var rankRingInner = CreateImage("RankRingInner", _resultRankCircle.transform, rankRingSprite, new Color(1f, 0.92f, 0.55f, 0.48f));
-            rankRingInner.rectTransform.sizeDelta = new Vector2(304f, 304f);
-            rankRingInner.raycastTarget = false;
-
-            _resultRankText = CreateText(
-                "RankText",
-                _resultRankCircle.transform,
-                "SS",
-                Vector2.zero,
-                new Vector2(320f, 240f),
-                148,
-                new Color32(255, 224, 92, 255),
-                FontStyle.BoldAndItalic,
-                TextAnchor.MiddleCenter
-            );
-            var rankOutline = _resultRankText.gameObject.AddComponent<Outline>();
-            rankOutline.effectColor = new Color32(24, 10, 44, 240);
-            rankOutline.effectDistance = new Vector2(4f, -4f);
-
-            // Score / Max Combo summary pill below Rank medallion
-            var scorePill = CreateImage("ResultScorePill", _resultPanel.transform, _roundedRectSprite, new Color32(24, 14, 48, 215));
-            scorePill.type = Image.Type.Sliced;
-            scorePill.rectTransform.anchoredPosition = new Vector2(-340f, -255f);
-            scorePill.rectTransform.sizeDelta = new Vector2(640f, 64f);
-            scorePill.raycastTarget = false;
-
-            _resultScoreComboText = CreateText(
-                "ResultScoreCombo",
-                scorePill.transform,
-                "SCORE  0    /    MAX COMBO  0 / 0",
-                Vector2.zero,
-                new Vector2(610f, 52f),
-                25,
-                Color.white,
-                FontStyle.Bold,
-                TextAnchor.MiddleCenter
-            );
-
-            // Right-side clean stats panel
-            var rightBoard = CreateImage("ResultJudgeBoard", _resultPanel.transform, _roundedRectSprite, new Color32(24, 16, 52, 224));
-            rightBoard.type = Image.Type.Sliced;
-            rightBoard.rectTransform.anchoredPosition = new Vector2(430f, 60f);
-            rightBoard.rectTransform.sizeDelta = new Vector2(760f, 640f);
-            rightBoard.raycastTarget = false;
-
-            var topAccentStrip = CreateImage("TopAccentStrip", rightBoard.transform, null, new Color32(110, 232, 255, 220));
-            topAccentStrip.rectTransform.anchorMin = new Vector2(0f, 1f);
-            topAccentStrip.rectTransform.anchorMax = new Vector2(1f, 1f);
-            topAccentStrip.rectTransform.pivot = new Vector2(0.5f, 1f);
-            topAccentStrip.rectTransform.anchoredPosition = new Vector2(0f, -12f);
-            topAccentStrip.rectTransform.sizeDelta = new Vector2(-48f, 5f);
-            topAccentStrip.raycastTarget = false;
-
+            // Percentage score inside rounded score box
             _resultRateText = CreateText(
                 "ResultRate",
-                rightBoard.transform,
-                "100.00%",
-                new Vector2(0f, 235f),
-                new Vector2(640f, 100f),
-                84,
-                new Color32(140, 236, 255, 255),
-                FontStyle.BoldAndItalic,
+                _resultPanel.transform,
+                "100.000%",
+                new Vector2(476f, 81f),
+                new Vector2(506f, 108f),
+                92,
+                Color.white,
+                FontStyle.Normal,
                 TextAnchor.MiddleRight
             );
+            _resultRateText.font = _resultFont;
+            _resultRateText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            var topDivider = CreateImage("TopDivider", rightBoard.transform, null, new Color(0.65f, 0.82f, 1f, 0.55f));
-            topDivider.rectTransform.anchoredPosition = new Vector2(0f, 165f);
-            topDivider.rectTransform.sizeDelta = new Vector2(640f, 3f);
-            topDivider.raycastTarget = false;
+            // 4 Judgement rows matching mockup positions and ResultBackground lines
+            _resultPerfectValueText = BuildResultJudgeRow(_resultPanel.transform, "Perfect", _judgePerfectSprite, -45f, new Vector2(229f, 49f), -51f);
+            _resultGreatValueText = BuildResultJudgeRow(_resultPanel.transform, "Great", _judgeGreatSprite, -119f, new Vector2(171f, 47f), -124f);
+            _resultGoodValueText = BuildResultJudgeRow(_resultPanel.transform, "Good", _judgeGoodSprite, -193f, new Vector2(157f, 49f), -199f);
+            _resultMissValueText = BuildResultJudgeRow(_resultPanel.transform, "Miss", _judgeMissSprite, -266f, new Vector2(144f, 49f), -272f);
 
-            _resultPerfectValueText = BuildJudgeRow(rightBoard.transform, "Perfect", new Color32(255, 236, 110, 255), 95f);
-            _resultGreatValueText = BuildJudgeRow(rightBoard.transform, "Great", new Color32(130, 255, 155, 255), 5f);
-            _resultGoodValueText = BuildJudgeRow(rightBoard.transform, "Good", new Color32(150, 210, 255, 255), -85f);
-            _resultMissValueText = BuildJudgeRow(rightBoard.transform, "Miss", new Color32(255, 115, 140, 255), -175f);
-
-            // Bottom-right bright blue trapezoid button "曲選択へ"
-            var backTrapSprite = ProceduralSprites.CreateBorderedParallelogramSprite(
-                1240, 300,
-                0.14f, 1.0f,
-                0.0f, 1.0f,
-                0f,
-                new Color32(0, 88, 255, 255),
-                Color.clear
+            // Bottom-right rounded "menu" button
+            var menuBtnSprite = ProceduralSprites.CreateBorderedRoundedRectSprite(
+                555,
+                126,
+                26f,
+                4.5f,
+                new Color32(10, 0, 41, 255),
+                new Color32(129, 129, 129, 255)
             );
             var backGo = new GameObject("BackToSongSelectBtn");
             backGo.transform.SetParent(_resultPanel.transform, false);
             var backRect = backGo.AddComponent<RectTransform>();
-            backRect.anchorMin = new Vector2(1f, 0f);
-            backRect.anchorMax = new Vector2(1f, 0f);
-            backRect.pivot = new Vector2(1f, 0f);
-            backRect.anchoredPosition = Vector2.zero;
-            backRect.sizeDelta = new Vector2(620f, 150f);
+            backRect.anchoredPosition = new Vector2(666f, -462f);
+            backRect.sizeDelta = new Vector2(555f, 126f);
 
             var backImg = backGo.AddComponent<Image>();
-            backImg.sprite = backTrapSprite;
+            backImg.sprite = menuBtnSprite;
             _resultBackToSelectBtn = backGo.AddComponent<Button>();
             ApplyButtonColors(_resultBackToSelectBtn);
 
-            var backTxt = CreateText("Label", backGo.transform, "曲選択へ", new Vector2(28f, 0f), new Vector2(520f, 120f), 56, Color.white, FontStyle.Bold, TextAnchor.MiddleCenter);
-            backTxt.rectTransform.anchoredPosition = new Vector2(28f, 0f);
+            var backTxt = CreateText("Label", backGo.transform, "menu", Vector2.zero, new Vector2(555f, 126f), 84, Color.white, FontStyle.Normal, TextAnchor.MiddleCenter);
+            backTxt.font = _resultFont;
 
             _resultBackToSelectBtn.onClick.AddListener(() =>
             {
@@ -1554,74 +1522,88 @@ namespace DoubleMouse
             });
         }
 
-        private Text BuildJudgeRow(Transform boardParent, string label, Color accent, float yPos)
+        private Text BuildResultJudgeRow(Transform parent, string labelName, Sprite labelSprite, float labelY, Vector2 labelSize, float valueY)
         {
-            CreateText(
-                $"Label_{label}",
-                boardParent,
-                label,
-                new Vector2(-165f, yPos),
-                new Vector2(310f, 70f),
-                42,
-                accent,
-                FontStyle.Bold,
-                TextAnchor.MiddleLeft
-            );
+            var labelImg = CreateImage($"Label_{labelName}", parent, labelSprite, Color.white);
+            labelImg.rectTransform.pivot = new Vector2(0f, 0.5f);
+            labelImg.rectTransform.anchoredPosition = new Vector2(208f, labelY);
+            float w = labelSprite != null
+                ? labelSize.y * (labelSprite.rect.width / Mathf.Max(1f, labelSprite.rect.height))
+                : labelSize.x;
+            labelImg.rectTransform.sizeDelta = new Vector2(w, labelSize.y);
+            labelImg.preserveAspect = true;
+            labelImg.raycastTarget = false;
 
             var valTxt = CreateText(
-                $"Value_{label}",
-                boardParent,
+                $"Value_{labelName}",
+                parent,
                 "0",
-                new Vector2(165f, yPos),
-                new Vector2(310f, 70f),
-                46,
+                new Vector2(618f, valueY),
+                new Vector2(260f, 54f),
+                50,
                 Color.white,
-                FontStyle.Bold,
+                FontStyle.Normal,
                 TextAnchor.MiddleRight
             );
-
-            var line = CreateImage($"Line_{label}", boardParent, null, new Color(1f, 1f, 1f, 0.22f));
-            line.rectTransform.anchoredPosition = new Vector2(0f, yPos - 44f);
-            line.rectTransform.sizeDelta = new Vector2(640f, 2f);
-            line.raycastTarget = false;
-
+            valTxt.font = _resultFont;
             return valTxt;
+        }
+
+        private SongMetadata FindSongById(string songId)
+        {
+            if (_songs == null || string.IsNullOrEmpty(songId)) return null;
+            for (int i = 0; i < _songs.Count; i++)
+            {
+                if (_songs[i].id == songId) return _songs[i];
+            }
+            return null;
         }
 
         private void OnRhythmFinished(RhythmResultData res)
         {
-            var customBg = Resources.Load<Sprite>("Images/ResultBackground");
-            if (customBg != null && _resultBgImage != null)
+            if (_resultBgImage != null)
             {
-                _resultBgImage.sprite = customBg;
+                _resultBgImage.sprite = _resultBgSprite != null ? _resultBgSprite : _softResultBgSprite;
             }
 
-            if (_resultDiffEmblem != null) _resultDiffEmblem.sprite = _diffEmblemSprites[(int)res.Difficulty];
-            if (_resultSongTitleText != null) _resultSongTitleText.text = res.SongTitle;
-            if (_resultDiffLabelText != null)
+            if (_resultJacketStarFrame != null)
             {
-                _resultDiffLabelText.text = RhythmDifficultyInfo.GetDisplayName(res.Difficulty);
-                _resultDiffLabelText.color = RhythmDifficultyInfo.GetAccentColor(res.Difficulty);
+                _resultJacketStarFrame.color = RhythmDifficultyInfo.GetAccentColor(res.Difficulty);
+            }
+            if (_resultJacketArt != null)
+            {
+                _resultJacketArt.sprite = GetOrBuildJacketSprite(FindSongById(res.SongId) ?? CurrentSong);
+            }
+            if (_resultDiffEmblem != null)
+            {
+                _resultDiffEmblem.sprite = _diffEmblemSprites[(int)res.Difficulty];
             }
 
-            string rank = res.GetRank();
-            if (_resultRankText != null)
+            Sprite rankSprite;
+            switch (res.GetRank())
             {
-                _resultRankText.text = rank;
-                _resultRankText.color = rank == "SS"
-                    ? new Color32(255, 226, 88, 255)
-                    : (rank == "S" ? new Color32(255, 168, 240, 255) : new Color32(145, 230, 255, 255));
+                case "S": rankSprite = _rankSSprite; break;
+                case "A": rankSprite = _rankASprite; break;
+                case "B": rankSprite = _rankBSprite; break;
+                default: rankSprite = _rankCSprite; break;
+            }
+            if (_resultRankImage != null)
+            {
+                _resultRankImage.sprite = rankSprite;
+                _resultRankImage.enabled = rankSprite != null;
             }
 
-            if (_resultRateText != null) _resultRateText.text = $"{res.AchievementPercent:0.00}%";
-            if (_resultScoreComboText != null) _resultScoreComboText.text = $"SCORE  {res.Score:N0}    /    MAX COMBO  {res.MaxCombo} / {res.TotalNotes}";
+            if (_resultRateText != null) _resultRateText.text = $"{res.AchievementPercent:0.000}%";
 
             if (_resultPerfectValueText != null) _resultPerfectValueText.text = res.PerfectCount.ToString();
             if (_resultGreatValueText != null) _resultGreatValueText.text = res.GreatCount.ToString();
             if (_resultGoodValueText != null) _resultGoodValueText.text = res.GoodCount.ToString();
             if (_resultMissValueText != null) _resultMissValueText.text = res.MissCount.ToString();
 
-            SetScreen(ScreenState.Result);
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+
+            StartScreenTransition(ScreenState.Result, FindSongById(res.SongId) ?? CurrentSong, res.Difficulty);
         }
 
         // =========================================================
@@ -1663,14 +1645,20 @@ namespace DoubleMouse
 
         private void StartPlayTransition()
         {
+            StartScreenTransition(ScreenState.Playing, CurrentSong, _selectedDifficulty);
+        }
+
+        private void StartScreenTransition(ScreenState targetScreen, SongMetadata song, RhythmDifficulty difficulty)
+        {
             if (_transitionPhase != TransitionPhase.None) return;
 
-            int diffIdx = (int)_selectedDifficulty;
-            if (_transitionLeftImg != null) _transitionLeftImg.color = RhythmDifficultyInfo.GetLoadingTopLeftColor(_selectedDifficulty);
-            if (_transitionRightImg != null) _transitionRightImg.color = RhythmDifficultyInfo.GetLoadingBottomRightColor(_selectedDifficulty);
+            _transitionTargetScreen = targetScreen;
+            int diffIdx = (int)difficulty;
+            if (_transitionLeftImg != null) _transitionLeftImg.color = RhythmDifficultyInfo.GetLoadingTopLeftColor(difficulty);
+            if (_transitionRightImg != null) _transitionRightImg.color = RhythmDifficultyInfo.GetLoadingBottomRightColor(difficulty);
             if (_loadingDiffBadge != null) _loadingDiffBadge.sprite = _diffEmblemSprites[diffIdx];
-            if (_loadingStarFrame != null) _loadingStarFrame.color = RhythmDifficultyInfo.GetAccentColor(_selectedDifficulty);
-            if (_loadingJacketArt != null) _loadingJacketArt.sprite = GetOrBuildJacketSprite(CurrentSong);
+            if (_loadingStarFrame != null) _loadingStarFrame.color = RhythmDifficultyInfo.GetAccentColor(difficulty);
+            if (_loadingJacketArt != null) _loadingJacketArt.sprite = GetOrBuildJacketSprite(song);
 
             if (_transitionLeftRect != null) _transitionLeftRect.anchoredPosition = new Vector2(-RefWidth, 0f);
             if (_transitionRightRect != null) _transitionRightRect.anchoredPosition = new Vector2(RefWidth, 0f);
@@ -1703,7 +1691,7 @@ namespace DoubleMouse
             {
                 if (_transitionTimer >= TransitionHoldDuration)
                 {
-                    SetScreen(ScreenState.Playing);
+                    SetScreen(_transitionTargetScreen);
                     _transitionPhase = TransitionPhase.Opening;
                     _transitionTimer = 0f;
                 }
@@ -1731,7 +1719,7 @@ namespace DoubleMouse
             _screen = next;
             CloseModal();
 
-            if (next != ScreenState.Playing && _transitionPhase != TransitionPhase.None)
+            if (next != _transitionTargetScreen && _transitionPhase != TransitionPhase.None)
             {
                 _transitionPhase = TransitionPhase.None;
                 if (_transitionPanel != null) _transitionPanel.SetActive(false);
@@ -1842,6 +1830,17 @@ namespace DoubleMouse
             rect.offsetMax = Vector2.zero;
         }
 
+        private static Sprite LoadSpriteFromResources(string resourcePath)
+        {
+            var sprite = Resources.Load<Sprite>(resourcePath);
+            if (sprite != null) return sprite;
+
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex == null) return null;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         private static Image CreateImage(string name, Transform parent, Sprite sprite, Color color)
         {
             var go = new GameObject(name);
@@ -1865,14 +1864,16 @@ namespace DoubleMouse
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
+            int ss = fontSize <= 120 ? 2 : 1;
             var rect = go.AddComponent<RectTransform>();
             rect.anchoredPosition = pos;
-            rect.sizeDelta = size;
+            rect.sizeDelta = size * ss;
+            rect.localScale = Vector3.one / ss;
 
             var txt = go.AddComponent<Text>();
             txt.font = _uiFont;
             txt.text = content;
-            txt.fontSize = fontSize;
+            txt.fontSize = fontSize * ss;
             txt.color = color;
             txt.fontStyle = style;
             txt.alignment = alignment;
@@ -1941,7 +1942,6 @@ namespace DoubleMouse
             ApplyButtonColors(btn);
 
             var txt = CreateText("Label", go.transform, label, Vector2.zero, size, fontSize, Color.white, FontStyle.Bold, TextAnchor.MiddleCenter);
-            StretchFull(txt.rectTransform);
             return btn;
         }
 
@@ -1970,7 +1970,6 @@ namespace DoubleMouse
             ApplyButtonColors(btn);
 
             var txt = CreateText("Label", go.transform, label, Vector2.zero, size, fontSize, textColor, FontStyle.Bold, TextAnchor.MiddleCenter);
-            StretchFull(txt.rectTransform);
             return btn;
         }
 

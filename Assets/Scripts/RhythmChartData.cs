@@ -76,6 +76,18 @@ namespace DoubleMouse
             }
         }
 
+        public static Color GetPlayfieldBorderColor(RhythmDifficulty diff)
+        {
+            switch (diff)
+            {
+                case RhythmDifficulty.Stardust: return new Color32(0, 221, 255, 255);
+                case RhythmDifficulty.Comet: return new Color32(229, 255, 0, 255);
+                case RhythmDifficulty.Meteor: return new Color32(255, 0, 4, 255);
+                case RhythmDifficulty.Nova: return new Color32(255, 0, 255, 255);
+                default: return new Color32(255, 0, 255, 255);
+            }
+        }
+
         public static Color GetSelectBgColor(RhythmDifficulty diff)
         {
             switch (diff)
@@ -220,11 +232,10 @@ namespace DoubleMouse
 
         public string GetRank()
         {
-            if (AchievementPercent >= 98.5f) return "SS";
-            if (AchievementPercent >= 95.0f) return "S";
-            if (AchievementPercent >= 88.0f) return "A";
-            if (AchievementPercent >= 75.0f) return "B";
-            return "C";
+            if (AchievementPercent <= 60f) return "C";
+            if (AchievementPercent <= 80f) return "B";
+            if (AchievementPercent <= 95f) return "A";
+            return "S";
         }
     }
 

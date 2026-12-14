@@ -76,7 +76,7 @@ namespace DoubleMouse
         private sealed class FloatingJudge
         {
             public RectTransform Rect;
-            public Text Text;
+            public Image Image;
             public float Elapsed;
             public float Duration;
             public Vector2 StartPos;
@@ -103,16 +103,10 @@ namespace DoubleMouse
         // Playfield palette
         private static readonly Color PlayfieldBlack = Color.black;
         private static readonly Color NeonMagenta = new Color32(255, 0, 255, 255);
-        private static readonly Color CyanNoteColor = new Color32(0, 240, 255, 255);
-        private static readonly Color YellowNoteColor = new Color32(255, 232, 0, 255);
-        private static readonly Color BlueCursorColor = new Color32(0, 232, 255, 255);
-        private static readonly Color OrangeCursorColor = new Color32(255, 145, 36, 255);
-
-        private static readonly Color PerfectColor = new Color32(255, 240, 90, 255);
-        private static readonly Color CritColor = new Color32(110, 255, 255, 255);
-        private static readonly Color GreatColor = new Color32(130, 255, 140, 255);
-        private static readonly Color GoodColor = new Color32(160, 210, 255, 255);
-        private static readonly Color MissColor = new Color32(255, 95, 120, 255);
+        private static readonly Color CyanNoteColor = new Color32(0, 255, 242, 255);
+        private static readonly Color YellowNoteColor = new Color32(246, 255, 0, 255);
+        private static readonly Color BlueCursorColor = new Color32(0, 128, 255, 255);
+        private static readonly Color OrangeCursorColor = new Color32(255, 166, 50, 255);
 
         private const float PerfectWindow = 0.095f;
         private const float GreatWindow = 0.175f;
@@ -130,6 +124,7 @@ namespace DoubleMouse
         private readonly RectTransform _canvasRect;
         private readonly GameObject _panel;
         private readonly Font _font;
+        private readonly Font _quanticoFont;
         private readonly AudioSource _sfxSource;
         private readonly AudioSource _musicSource;
         private readonly AudioClip _popClip;
@@ -144,6 +139,10 @@ namespace DoubleMouse
         private readonly Sprite _cornerTriangleSprite;
         private readonly Sprite _capsuleSprite;
         private readonly Sprite _circleSprite;
+        private readonly Sprite _judgePerfectSprite;
+        private readonly Sprite _judgeGreatSprite;
+        private readonly Sprite _judgeGoodSprite;
+        private readonly Sprite _judgeMissSprite;
 
         private RectTransform _longOuterLayer;
         private RectTransform _longInnerLayer;
@@ -157,12 +156,13 @@ namespace DoubleMouse
         private RectTransform _blueLine;
         private RectTransform _orangeLine;
 
-        private Text _hudSongText;
+        private Text _hudSongTitleText;
         private Text _hudComboText;
         private RectTransform _hudComboRect;
         private Vector2 _comboBasePos;
         private Text _hudScoreText;
         private RectTransform _progressFill;
+        private readonly List<Image> _borderImages = new List<Image>(6);
 
         private AudioClip _songClip;
         private SongMetadata _currentSong;
@@ -189,10 +189,15 @@ namespace DoubleMouse
         private float _orangePulse;
 
         private int _score;
+        private int _scoreMilli;
+        private int _totalScoreNotes;
+        private int _perfectMilli;
+        private int _greatMilli;
+        private int _goodMilli;
+        private int _allPerfectRemainderMilli;
         private int _combo;
         private int _maxCombo;
         private int _perfectCount;
-        private int _critPerfectCount;
         private int _greatCount;
         private int _goodCount;
         private int _missCount;
@@ -213,11 +218,13 @@ namespace DoubleMouse
             Sprite crosshairSprite,
             Sprite circleSprite,
             AudioClip popClip,
-            AudioClip finishClip)
+            AudioClip finishClip,
+            Font quanticoFont = null)
         {
             _canvasRect = canvasRect;
             _panel = panel;
             _font = font;
+            _quanticoFont = quanticoFont ?? font;
             _sfxSource = sfxSource;
             _musicSource = musicSource;
             _crosshairSprite = crosshairSprite;
@@ -232,6 +239,11 @@ namespace DoubleMouse
             _cornerTriangleSprite = ProceduralSprites.CreateCornerTriangleSprite(256);
             _capsuleSprite = ProceduralSprites.CreateCapsuleSprite(256);
             _critClip = ProceduralSprites.CreateCritSound();
+
+            _judgePerfectSprite = LoadSpriteFromResources("UI/Judge_Perfect");
+            _judgeGreatSprite = LoadSpriteFromResources("UI/Judge_Great");
+            _judgeGoodSprite = LoadSpriteFromResources("UI/Judge_Good");
+            _judgeMissSprite = LoadSpriteFromResources("UI/Judge_Miss");
 
             BuildPlayfield();
         }
@@ -270,11 +282,12 @@ namespace DoubleMouse
             _orangeCrosshair = orangeCrossImg.rectTransform;
             _orangeCrosshair.sizeDelta = new Vector2(96f, 96f);
 
-            // Neon magenta border (24px) + corner triangles
-            CreateBorderEdge("BorderTop", 0f, 1f, 1f, 1f, new Vector2(0f, -12f), new Vector2(0f, 24f));
-            CreateBorderEdge("BorderBottom", 0f, 0f, 1f, 0f, new Vector2(0f, 12f), new Vector2(0f, 24f));
-            CreateBorderEdge("BorderLeft", 0f, 0f, 0f, 1f, new Vector2(12f, 0f), new Vector2(24f, 0f));
-            CreateBorderEdge("BorderRight", 1f, 0f, 1f, 1f, new Vector2(-12f, 0f), new Vector2(24f, 0f));
+            // Difficulty-colored border (24px) + corner triangles
+            _borderImages.Clear();
+            _borderImages.Add(CreateBorderEdge("BorderTop", 0f, 1f, 1f, 1f, new Vector2(0f, -12f), new Vector2(0f, 24f)));
+            _borderImages.Add(CreateBorderEdge("BorderBottom", 0f, 0f, 1f, 0f, new Vector2(0f, 12f), new Vector2(0f, 24f)));
+            _borderImages.Add(CreateBorderEdge("BorderLeft", 0f, 0f, 0f, 1f, new Vector2(12f, 0f), new Vector2(24f, 0f)));
+            _borderImages.Add(CreateBorderEdge("BorderRight", 1f, 0f, 1f, 1f, new Vector2(-12f, 0f), new Vector2(24f, 0f)));
 
             var blTri = CreateImage("CornerBL", _panel.transform, _cornerTriangleSprite, NeonMagenta);
             blTri.raycastTarget = false;
@@ -283,6 +296,7 @@ namespace DoubleMouse
             blTri.rectTransform.pivot = Vector2.zero;
             blTri.rectTransform.anchoredPosition = new Vector2(42f, 42f);
             blTri.rectTransform.sizeDelta = new Vector2(104f, 104f);
+            _borderImages.Add(blTri);
 
             var trTri = CreateImage("CornerTR", _panel.transform, _cornerTriangleSprite, NeonMagenta);
             trTri.raycastTarget = false;
@@ -292,6 +306,7 @@ namespace DoubleMouse
             trTri.rectTransform.anchoredPosition = new Vector2(-42f, -42f);
             trTri.rectTransform.sizeDelta = new Vector2(104f, 104f);
             trTri.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 180f);
+            _borderImages.Add(trTri);
 
             // Top progress bar under top border
             var progBg = CreateImage("ProgressBg", _panel.transform, null, new Color(1f, 1f, 1f, 0.14f));
@@ -310,17 +325,24 @@ namespace DoubleMouse
             _progressFill.offsetMin = Vector2.zero;
             _progressFill.offsetMax = Vector2.zero;
 
-            // Top HUD matching mockup: Left = "曲名:...", Center = Combo number, Right = "Score:..."
-            _hudSongText = CreateText("SongHud", _panel.transform, "曲名:RhythmSong", new Vector2(-560f, 474f), new Vector2(700f, 64f), 44, Color.white, FontStyle.Bold, TextAnchor.MiddleLeft);
+            // Top HUD matching mockup: Left = "曲名:" + title, Center = Combo number, Right = "0.000%"
+            var songPrefix = CreateText("SongHudPrefix", _panel.transform, "曲名:", new Vector2(-910f, 474f), new Vector2(120f, 64f), 44, Color.white, FontStyle.Bold, TextAnchor.MiddleLeft);
+            songPrefix.rectTransform.pivot = new Vector2(0f, 0.5f);
+
+            _hudSongTitleText = CreateText("SongHudTitle", _panel.transform, "RhythmSong", new Vector2(-790f, 474f), new Vector2(620f, 64f), 44, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft);
+            _hudSongTitleText.rectTransform.pivot = new Vector2(0f, 0.5f);
+            _hudSongTitleText.font = _quanticoFont;
 
             _comboBasePos = new Vector2(0f, 462f);
-            _hudComboText = CreateText("ComboHud", _panel.transform, "0", _comboBasePos, new Vector2(340f, 100f), 84, Color.white, FontStyle.Bold, TextAnchor.MiddleCenter);
+            _hudComboText = CreateText("ComboHud", _panel.transform, "0", _comboBasePos, new Vector2(340f, 100f), 92, Color.white, FontStyle.Normal, TextAnchor.MiddleCenter);
+            _hudComboText.font = _quanticoFont;
             _hudComboRect = _hudComboText.rectTransform;
 
-            _hudScoreText = CreateText("ScoreHud", _panel.transform, "Score:0", new Vector2(460f, 474f), new Vector2(640f, 64f), 44, Color.white, FontStyle.Bold, TextAnchor.MiddleRight);
+            _hudScoreText = CreateText("ScoreHud", _panel.transform, "0.000%", new Vector2(520f, 474f), new Vector2(520f, 64f), 50, Color.white, FontStyle.Normal, TextAnchor.MiddleRight);
+            _hudScoreText.font = _quanticoFont;
         }
 
-        private void CreateBorderEdge(string name, float axMin, float ayMin, float axMax, float ayMax, Vector2 pos, Vector2 size)
+        private Image CreateBorderEdge(string name, float axMin, float ayMin, float axMax, float ayMax, Vector2 pos, Vector2 size)
         {
             var img = CreateImage(name, _panel.transform, null, NeonMagenta);
             img.raycastTarget = false;
@@ -329,6 +351,7 @@ namespace DoubleMouse
             r.anchorMax = new Vector2(axMax, ayMax);
             r.anchoredPosition = pos;
             r.sizeDelta = size;
+            return img;
         }
 
         public float GetBaseApproachTime(SongMetadata song, RhythmDifficulty difficulty)
@@ -351,10 +374,15 @@ namespace DoubleMouse
             _effectiveApproachTime = Mathf.Clamp(baseApproach / mult, 0.25f, 2.6f);
 
             _score = 0;
+            _scoreMilli = 0;
+            _totalScoreNotes = 0;
+            _perfectMilli = 0;
+            _greatMilli = 0;
+            _goodMilli = 0;
+            _allPerfectRemainderMilli = 0;
             _combo = 0;
             _maxCombo = 0;
             _perfectCount = 0;
-            _critPerfectCount = 0;
             _greatCount = 0;
             _goodCount = 0;
             _missCount = 0;
@@ -375,9 +403,20 @@ namespace DoubleMouse
                 _currentChart.notes.Sort((a, b) => a.time.CompareTo(b.time));
                 for (int i = 0; i < _currentChart.notes.Count; i++)
                 {
-                    float endT = Mathf.Max(_currentChart.notes[i].time, _currentChart.notes[i].endTime);
+                    var note = _currentChart.notes[i];
+                    bool isLegacyLong = ((RhythmNoteType)note.type == RhythmNoteType.Long && note.longId <= 0);
+                    _totalScoreNotes += isLegacyLong ? 2 : 1;
+                    float endT = Mathf.Max(note.time, note.endTime);
                     if (endT > _lastNoteEndTime) _lastNoteEndTime = endT;
                 }
+            }
+
+            if (_totalScoreNotes > 0)
+            {
+                _perfectMilli = 100000 / _totalScoreNotes;
+                _greatMilli = _perfectMilli / 2;
+                _goodMilli = _perfectMilli / 4;
+                _allPerfectRemainderMilli = 100000 - _perfectMilli * _totalScoreNotes;
             }
 
             Cursor.lockState = CursorLockMode.Locked;
@@ -389,8 +428,17 @@ namespace DoubleMouse
             _orangePulse = 0f;
             UpdateCrosshairVisuals();
 
+            Color borderCol = RhythmDifficultyInfo.GetPlayfieldBorderColor(difficulty);
+            for (int i = 0; i < _borderImages.Count; i++)
+            {
+                if (_borderImages[i] != null) _borderImages[i].color = borderCol;
+            }
+
             string dispTitle = !string.IsNullOrEmpty(_currentSong.title) ? _currentSong.title : _currentSong.id;
-            _hudSongText.text = $"曲名:{dispTitle}";
+            _hudSongTitleText.text = dispTitle;
+            bool asciiTitle = IsAsciiOnly(dispTitle);
+            _hudSongTitleText.font = asciiTitle ? _quanticoFont : _font;
+            _hudSongTitleText.fontStyle = asciiTitle ? FontStyle.Normal : FontStyle.Bold;
             UpdateHud();
 
             _musicSource.Stop();
@@ -580,7 +628,7 @@ namespace DoubleMouse
             if (best == null)
             {
                 Color c = hand == 0 ? BlueCursorColor : OrangeCursorColor;
-                SpawnBurst(cursorPos, new Color(c.r, c.g, c.b, 0.45f), 44f, 0.16f);
+                SpawnBurst(cursorPos, new Color(c.r, c.g, c.b, 0.45f), 31f, 0.16f);
                 return;
             }
 
@@ -595,26 +643,18 @@ namespace DoubleMouse
 
             if (absDt <= PerfectWindow)
             {
-                if (isCritType)
-                {
-                    _critPerfectCount++;
-                    RegisterJudge(hitPos, "CRITICAL!", CritColor, 500, ref _perfectCount, true);
-                }
-                else
-                {
-                    RegisterJudge(hitPos, "PERFECT!", PerfectColor, 300, ref _perfectCount, false);
-                }
+                RegisterJudge(hitPos, _judgePerfectSprite, _perfectMilli, ref _perfectCount, isCritType);
             }
             else if (absDt <= GreatWindow)
             {
-                RegisterJudge(hitPos, isCritType ? "CRIT GREAT" : "GREAT", GreatColor, isCritType ? 350 : 200, ref _greatCount, isCritType);
+                RegisterJudge(hitPos, _judgeGreatSprite, _greatMilli, ref _greatCount, isCritType);
             }
             else
             {
-                RegisterJudge(hitPos, "GOOD", GoodColor, isCritType ? 200 : 100, ref _goodCount, isCritType);
+                RegisterJudge(hitPos, _judgeGoodSprite, _goodMilli, ref _goodCount, isCritType);
             }
 
-            SpawnBurst(hitPos, noteColor, 130f, 0.24f);
+            SpawnBurst(hitPos, noteColor, 91f, 0.24f);
 
             if (isLegacyLong)
             {
@@ -666,8 +706,8 @@ namespace DoubleMouse
                         {
                             ln.JudgedStart = true;
                             ln.Finished = true;
-                            RegisterJudge(notePos, "PERFECT!", PerfectColor, 300, ref _perfectCount, false);
-                            SpawnBurst(notePos, noteColor, 130f, 0.24f);
+                            RegisterJudge(notePos, _judgePerfectSprite, _perfectMilli, ref _perfectCount, false);
+                            SpawnBurst(notePos, noteColor, 91f, 0.24f);
                             DestroyLiveNote(ln);
                             _liveNotes.RemoveAt(i);
                             continue;
@@ -722,7 +762,6 @@ namespace DoubleMouse
                         if (ln.HoldTickAccum >= 0.12f)
                         {
                             ln.HoldTickAccum -= 0.12f;
-                            _score += 25;
                         }
                         SetSegmentsBrightness(ln.Segments, n.hand, 1.0f);
                     }
@@ -747,8 +786,8 @@ namespace DoubleMouse
                         ln.Finished = true;
                         GetLongPoints(n, _tmpPathPoints);
                         Vector2 endPos = _tmpPathPoints[_tmpPathPoints.Count - 1];
-                        RegisterJudge(endPos, "PERFECT!", PerfectColor, 300, ref _perfectCount, false);
-                        SpawnBurst(endPos, noteColor, 160f, 0.26f);
+                        RegisterJudge(endPos, _judgePerfectSprite, _perfectMilli, ref _perfectCount, false);
+                        SpawnBurst(endPos, noteColor, 112f, 0.26f);
                         DestroyLiveNote(ln);
                         _liveNotes.RemoveAt(i);
                     }
@@ -1345,24 +1384,34 @@ namespace DoubleMouse
             return _tmpPathPoints[_tmpPathPoints.Count - 1];
         }
 
-        private void RegisterJudge(Vector2 pos, string label, Color color, int basePoints, ref int counter, bool isCrit)
+        private void RegisterJudge(Vector2 pos, Sprite judgeSprite, int scoreMilliDelta, ref int counter, bool playCritSfx)
         {
             counter++;
             _combo++;
             if (_combo > _maxCombo) _maxCombo = _combo;
             TriggerComboHop();
 
-            float comboMult = 1f + Mathf.Min(0.5f, _combo * 0.01f);
-            _score += Mathf.RoundToInt(basePoints * comboMult);
+            _scoreMilli += scoreMilliDelta;
+            _score = GetCurrentScoreMilli();
 
-            SpawnJudgeText(pos + new Vector2(0f, 45f), label, color);
+            SpawnJudgeImage(pos + new Vector2(0f, 44f), judgeSprite);
 
-            var clip = isCrit && _critClip != null ? _critClip : _popClip;
+            var clip = playCritSfx && _critClip != null ? _critClip : _popClip;
             if (clip != null)
             {
-                _sfxSource.pitch = isCrit ? 1.0f : UnityEngine.Random.Range(0.96f, 1.12f);
+                _sfxSource.pitch = playCritSfx ? 1.0f : UnityEngine.Random.Range(0.96f, 1.12f);
                 _sfxSource.PlayOneShot(clip);
             }
+        }
+
+        private int GetCurrentScoreMilli()
+        {
+            int total = _scoreMilli;
+            if (_totalScoreNotes > 0 && _perfectCount >= _totalScoreNotes && _greatCount == 0 && _goodCount == 0 && _missCount == 0)
+            {
+                total += _allPerfectRemainderMilli;
+            }
+            return Mathf.Clamp(total, 0, 100000);
         }
 
         private void RegisterMiss(Vector2 pos)
@@ -1370,16 +1419,26 @@ namespace DoubleMouse
             _missCount++;
             _combo = 0;
             _pendingComboJump = false;
-            SpawnJudgeText(pos + new Vector2(0f, 35f), "MISS", MissColor);
+            SpawnJudgeImage(pos + new Vector2(0f, 36f), _judgeMissSprite);
         }
 
-        private void SpawnJudgeText(Vector2 pos, string label, Color color)
+        private void SpawnJudgeImage(Vector2 pos, Sprite sprite)
         {
-            var txt = CreateText("Judge", _effectsLayer, label, pos, new Vector2(280f, 60f), 32, color, FontStyle.Bold, TextAnchor.MiddleCenter);
+            if (sprite == null) return;
+
+            var img = CreateImage("Judge", _effectsLayer, sprite, Color.white);
+            img.raycastTarget = false;
+            img.preserveAspect = true;
+
+            float height = 36f;
+            float width = height * (sprite.rect.width / Mathf.Max(1f, sprite.rect.height));
+            img.rectTransform.anchoredPosition = pos;
+            img.rectTransform.sizeDelta = new Vector2(width, height);
+
             _judges.Add(new FloatingJudge
             {
-                Rect = txt.rectTransform,
-                Text = txt,
+                Rect = img.rectTransform,
+                Image = img,
                 Elapsed = 0f,
                 Duration = 0.48f,
                 StartPos = pos
@@ -1417,9 +1476,9 @@ namespace DoubleMouse
                     continue;
                 }
                 j.Rect.anchoredPosition = j.StartPos + new Vector2(0f, t * 38f);
-                var c = j.Text.color;
+                var c = j.Image.color;
                 c.a = 1f - t * t;
-                j.Text.color = c;
+                j.Image.color = c;
             }
 
             for (int i = _bursts.Count - 1; i >= 0; i--)
@@ -1457,12 +1516,23 @@ namespace DoubleMouse
 
         private void UpdateHud()
         {
-            _hudScoreText.text = $"Score:{_score}";
+            int currentMilli = GetCurrentScoreMilli();
+            _hudScoreText.text = $"{currentMilli / 1000}.{currentMilli % 1000:000}%";
             _hudComboText.text = _combo.ToString();
 
             float totalLen = _songClip != null ? _songClip.length : _lastNoteEndTime;
             float frac = totalLen > 0.1f ? Mathf.Clamp01(_songTime / totalLen) : 0f;
             _progressFill.anchorMax = new Vector2(frac, 1f);
+        }
+
+        private static bool IsAsciiOnly(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return true;
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (s[i] > 127) return false;
+            }
+            return true;
         }
 
         private void FinishSong()
@@ -1477,21 +1547,19 @@ namespace DoubleMouse
                 _sfxSource.PlayOneShot(_finishClip);
             }
 
-            int judgedTotal = _perfectCount + _greatCount + _goodCount + _missCount;
-            int chartNotes = _currentChart != null && _currentChart.notes != null ? _currentChart.notes.Count : 0;
-            int denom = Mathf.Max(1, Mathf.Max(judgedTotal, chartNotes));
-            float rawRate = (_perfectCount * 1.00f + _critPerfectCount * 0.01f + _greatCount * 0.80f + _goodCount * 0.50f) / denom;
-            float achPercent = Mathf.Clamp(rawRate * 100f, 0f, 101.00f);
+            int finalMilli = GetCurrentScoreMilli();
+            float achPercent = finalMilli / 1000f;
+            int denom = Mathf.Max(1, _totalScoreNotes);
 
             OnFinished?.Invoke(new RhythmResultData
             {
                 SongId = _currentSong != null ? _currentSong.id : "RhythmSong",
                 SongTitle = _currentSong != null && !string.IsNullOrEmpty(_currentSong.title) ? _currentSong.title : "RhythmSong",
                 Difficulty = _currentDifficulty,
-                Score = _score,
+                Score = finalMilli,
                 MaxCombo = _maxCombo,
                 PerfectCount = _perfectCount,
-                CriticalPerfectCount = _critPerfectCount,
+                CriticalPerfectCount = 0,
                 GreatCount = _greatCount,
                 GoodCount = _goodCount,
                 MissCount = _missCount,
@@ -1566,6 +1634,17 @@ namespace DoubleMouse
             rect.offsetMax = Vector2.zero;
         }
 
+        private static Sprite LoadSpriteFromResources(string resourcePath)
+        {
+            var sprite = Resources.Load<Sprite>(resourcePath);
+            if (sprite != null) return sprite;
+
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex == null) return null;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         private static Image CreateImage(string name, Transform parent, Sprite sprite, Color color)
         {
             var go = new GameObject(name);
@@ -1589,14 +1668,16 @@ namespace DoubleMouse
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
+            int ss = fontSize <= 120 ? 2 : 1;
             var rect = go.AddComponent<RectTransform>();
             rect.anchoredPosition = pos;
-            rect.sizeDelta = size;
+            rect.sizeDelta = size * ss;
+            rect.localScale = Vector3.one / ss;
 
             var txt = go.AddComponent<Text>();
             txt.font = _font;
             txt.text = content;
-            txt.fontSize = fontSize;
+            txt.fontSize = fontSize * ss;
             txt.color = color;
             txt.fontStyle = style;
             txt.alignment = alignment;

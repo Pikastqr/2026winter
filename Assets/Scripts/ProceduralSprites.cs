@@ -68,6 +68,61 @@ namespace DoubleMouse
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
         }
 
+        public static Sprite CreateBorderedRoundedRectSprite(
+            int width,
+            int height,
+            float cornerRadius,
+            float borderPx,
+            Color fillColor,
+            Color borderColor)
+        {
+            var tex = NewTexture(width, height);
+            var pixels = new Color32[width * height];
+            float r = Mathf.Clamp(cornerRadius, 1f, Mathf.Min(width, height) * 0.5f - 1f);
+            float halfW = width * 0.5f;
+            float halfH = height * 0.5f;
+            float innerHalfW = halfW - r;
+            float innerHalfH = halfH - r;
+            float aa = 1.25f;
+
+            for (int y = 0; y < height; y++)
+            {
+                float py = Mathf.Abs((y + 0.5f) - halfH);
+                for (int x = 0; x < width; x++)
+                {
+                    float px = Mathf.Abs((x + 0.5f) - halfW);
+                    float qx = Mathf.Max(px - innerHalfW, 0f);
+                    float qy = Mathf.Max(py - innerHalfH, 0f);
+                    float dist = Mathf.Sqrt(qx * qx + qy * qy) - r;
+
+                    float outerAlpha = Mathf.Clamp01(0.5f - dist / aa);
+                    if (outerAlpha <= 0.001f)
+                    {
+                        pixels[y * width + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    Color c;
+                    if (borderPx > 0f)
+                    {
+                        float innerMix = Mathf.Clamp01(0.5f - (dist + borderPx) / aa);
+                        c = Color.Lerp(borderColor, fillColor, innerMix);
+                    }
+                    else
+                    {
+                        c = fillColor;
+                    }
+
+                    c.a *= outerAlpha;
+                    pixels[y * width + x] = ToColor32(c);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         public static Sprite CreateCapsuleSprite(int size = 128)
         {
             int radius = Mathf.RoundToInt(size * (61f / 128f));
