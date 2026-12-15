@@ -54,10 +54,7 @@ namespace DoubleMouse
         private const string LastSongIdKey = "DM_LastSongId";
 
         // Shared UI colors
-        private static readonly Color TitleBgColor = new Color32(40, 40, 40, 255);
-        private static readonly Color TitleBlueText = new Color32(40, 200, 255, 255);
-        private static readonly Color TitleYellowText = new Color32(240, 255, 32, 255);
-        private static readonly Color TitleSubYellowText = new Color32(200, 200, 56, 255);
+        private static readonly Color TitleBgColor = new Color32(0, 0, 0, 255);
         private static readonly Color CyanArrowColor = new Color32(0, 240, 255, 255);
         private static readonly Color YellowArrowColor = new Color32(255, 255, 0, 255);
         private static readonly Color YellowButtonColor = new Color32(255, 214, 0, 255);
@@ -94,6 +91,8 @@ namespace DoubleMouse
         private Sprite _rankASprite;
         private Sprite _rankBSprite;
         private Sprite _rankCSprite;
+        private Sprite _titleLogoSprite;
+        private Sprite _titleDoubleClickSprite;
         private Sprite _leftTriSprite;
         private Sprite _rightTriSprite;
         private readonly Sprite[] _diffEmblemSprites = new Sprite[RhythmDifficultyInfo.Count];
@@ -117,6 +116,11 @@ namespace DoubleMouse
         private GameObject _modalOverlayPanel;
 
         // Title UI
+        private Image _titleDoubleClickImage;
+        private bool _titleBlinkActive;
+        private float _titleBlinkTimer;
+        private const float TitleBlinkCycleDur = 0.18f;
+        private const int TitleBlinkCount = 2;
         private Text _titleHintStatusText;
         private GameObject _titlePermWarningBox;
         private float _lastTitleLeftClickTime = -10f;
@@ -263,6 +267,8 @@ namespace DoubleMouse
             _rankASprite = LoadSpriteFromResources("UI/Rank_A");
             _rankBSprite = LoadSpriteFromResources("UI/Rank_B");
             _rankCSprite = LoadSpriteFromResources("UI/Rank_C");
+            _titleLogoSprite = LoadSpriteFromResources("UI/Title_Logo");
+            _titleDoubleClickSprite = LoadSpriteFromResources("UI/Title_DoubleClick");
             _leftTriSprite = ProceduralSprites.CreateDiagonalTriangleSprite(1280, 720, true);
             _rightTriSprite = ProceduralSprites.CreateDiagonalTriangleSprite(1280, 720, false);
 
@@ -530,33 +536,27 @@ namespace DoubleMouse
             StretchFull(bg.rectTransform);
             bg.raycastTarget = false;
 
-            CreateText(
-                "TitleLogo",
-                _titlePanel.transform,
-                "Otoge",
-                new Vector2(0f, 150f),
-                new Vector2(1200f, 260f),
-                210,
-                TitleBlueText,
-                FontStyle.BoldAndItalic,
-                TextAnchor.MiddleCenter
-            );
+            var titleLogoImg = CreateImage("TitleLogo", _titlePanel.transform, _titleLogoSprite, Color.white);
+            titleLogoImg.rectTransform.anchoredPosition = new Vector2(0f, 158f);
+            float logoW = 555f;
+            float logoH = _titleLogoSprite != null
+                ? logoW * (_titleLogoSprite.rect.height / Mathf.Max(1f, _titleLogoSprite.rect.width))
+                : 199f;
+            titleLogoImg.rectTransform.sizeDelta = new Vector2(logoW, logoH);
+            titleLogoImg.preserveAspect = true;
+            titleLogoImg.raycastTarget = false;
 
-            var startText = CreateText(
-                "StartLabel",
-                _titlePanel.transform,
-                "Start",
-                new Vector2(0f, -185f),
-                new Vector2(700f, 150f),
-                120,
-                TitleYellowText,
-                FontStyle.BoldAndItalic,
-                TextAnchor.MiddleCenter
-            );
-            // Allow clicking "Start" directly as a convenient fallback when testing with 1 mouse
-            var startFallbackBtn = startText.gameObject.AddComponent<Button>();
-            startText.raycastTarget = true;
-            startFallbackBtn.transition = Selectable.Transition.ColorTint;
+            _titleDoubleClickImage = CreateImage("DoubleClickToStart", _titlePanel.transform, _titleDoubleClickSprite, Color.white);
+            _titleDoubleClickImage.rectTransform.anchoredPosition = new Vector2(0f, -313f);
+            float dcW = 500f;
+            float dcH = _titleDoubleClickSprite != null
+                ? dcW * (_titleDoubleClickSprite.rect.height / Mathf.Max(1f, _titleDoubleClickSprite.rect.width))
+                : 39f;
+            _titleDoubleClickImage.rectTransform.sizeDelta = new Vector2(dcW, dcH);
+            _titleDoubleClickImage.preserveAspect = true;
+            _titleDoubleClickImage.raycastTarget = true;
+            var startFallbackBtn = _titleDoubleClickImage.gameObject.AddComponent<Button>();
+            startFallbackBtn.transition = Selectable.Transition.None;
             startFallbackBtn.onClick.AddListener(() =>
             {
                 if (MultiMouseInput.ConnectedCount < 2)
@@ -564,23 +564,6 @@ namespace DoubleMouse
                     ProceedFromTitle();
                 }
             });
-
-            CreateText(
-                "SimClickSubLabel",
-                _titlePanel.transform,
-                "同時クリックでスタート",
-                new Vector2(0f, -310f),
-                new Vector2(700f, 60f),
-                42,
-                TitleSubYellowText,
-                FontStyle.Bold,
-                TextAnchor.MiddleCenter
-            );
-
-            var underline = CreateImage("SimClickUnderline", _titlePanel.transform, null, TitleSubYellowText);
-            underline.rectTransform.anchoredPosition = new Vector2(0f, -342f);
-            underline.rectTransform.sizeDelta = new Vector2(480f, 4f);
-            underline.raycastTarget = false;
 
             var titleMouseBtn = CreateStyledButton(
                 "TitleMouseSettingsBtn",
@@ -634,6 +617,27 @@ namespace DoubleMouse
             // Do not trigger simultaneous start while a settings modal or transition is active
             if (_modal != ModalType.None || _transitionPhase != TransitionPhase.None)
             {
+                return;
+            }
+
+            if (_titleBlinkActive)
+            {
+                _titleBlinkTimer += Time.unscaledDeltaTime;
+                float totalDur = TitleBlinkCycleDur * TitleBlinkCount;
+                if (_titleBlinkTimer < totalDur)
+                {
+                    float phase = (_titleBlinkTimer % TitleBlinkCycleDur) / TitleBlinkCycleDur;
+                    if (_titleDoubleClickImage != null)
+                    {
+                        _titleDoubleClickImage.color = new Color(1f, 1f, 1f, phase < 0.5f ? 0.05f : 1f);
+                    }
+                }
+                else
+                {
+                    _titleBlinkActive = false;
+                    if (_titleDoubleClickImage != null) _titleDoubleClickImage.color = Color.white;
+                    StartScreenTransition(ScreenState.SongSelect, CurrentSong, _selectedDifficulty);
+                }
                 return;
             }
 
@@ -701,11 +705,12 @@ namespace DoubleMouse
 
         private void ProceedFromTitle()
         {
-            if (_transitionPhase != TransitionPhase.None) return;
+            if (_titleBlinkActive || _transitionPhase != TransitionPhase.None) return;
             _lastTitleLeftClickTime = -10f;
             _lastTitleRightClickTime = -10f;
             PlayClickSfx();
-            StartScreenTransition(ScreenState.SongSelect, CurrentSong, _selectedDifficulty);
+            _titleBlinkActive = true;
+            _titleBlinkTimer = 0f;
         }
 
         // =========================================================
@@ -1759,6 +1764,9 @@ namespace DoubleMouse
             if (next == ScreenState.Title)
             {
                 _masterBgImage.color = TitleBgColor;
+                _titleBlinkActive = false;
+                _titleBlinkTimer = 0f;
+                if (_titleDoubleClickImage != null) _titleDoubleClickImage.color = Color.white;
             }
             else if (next == ScreenState.SongSelect)
             {
