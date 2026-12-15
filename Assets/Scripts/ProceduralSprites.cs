@@ -125,7 +125,7 @@ namespace DoubleMouse
 
         public static Sprite CreateCapsuleSprite(int size = 128)
         {
-            int radius = Mathf.RoundToInt(size * (61f / 128f));
+            int radius = Mathf.Max(1, (size / 2) - 2);
             return CreateRoundedRectSprite(size, radius);
         }
 

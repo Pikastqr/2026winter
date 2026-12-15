@@ -23,5 +23,19 @@ namespace DoubleMouse.Editor
             importer.alphaIsTransparency = true;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
         }
+
+        private void OnPreprocessAudio()
+        {
+            if (!assetPath.StartsWith("Assets/Resources/Audio/"))
+            {
+                return;
+            }
+
+            var importer = (AudioImporter)assetImporter;
+            importer.loadInBackground = true;
+            var settings = importer.defaultSampleSettings;
+            settings.preloadAudioData = true;
+            importer.defaultSampleSettings = settings;
+        }
     }
 }

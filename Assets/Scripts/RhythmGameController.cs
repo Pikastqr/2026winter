@@ -264,6 +264,14 @@ namespace DoubleMouse
             _countdownSprites[2] = LoadSpriteFromResources("UI/Countdown_1");
             _countdownSprites[3] = LoadSpriteFromResources("UI/Countdown_Start");
 
+            if (_quanticoFont != null)
+            {
+                const string warmChars = "0123456789.%:-ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+                _quanticoFont.RequestCharactersInTexture(warmChars, 184, FontStyle.Normal);
+                _quanticoFont.RequestCharactersInTexture(warmChars, 100, FontStyle.Normal);
+                _quanticoFont.RequestCharactersInTexture(warmChars, 88, FontStyle.Normal);
+            }
+
             BuildPlayfield();
         }
 
@@ -486,6 +494,10 @@ namespace DoubleMouse
             _musicSource.Stop();
             _musicSource.clip = _songClip;
             _musicSource.loop = false;
+            if (_songClip != null && _songClip.loadState == AudioDataLoadState.Unloaded)
+            {
+                _songClip.LoadAudioData();
+            }
         }
 
         public void BeginCountdown()
@@ -519,14 +531,21 @@ namespace DoubleMouse
                     UpdateCountdownVisuals();
                     if (_songTime >= 0f)
                     {
-                        _songStarted = true;
-                        if (_countdownDimOverlay != null) _countdownDimOverlay.gameObject.SetActive(false);
-                        if (_countdownImage != null) _countdownImage.gameObject.SetActive(false);
-                        if (_songClip != null)
+                        if (_songClip != null && _songClip.loadState == AudioDataLoadState.Loading)
                         {
-                            _musicSource.Play();
+                            _songTime = 0f;
                         }
-                        _songTime = 0f;
+                        else
+                        {
+                            _songStarted = true;
+                            if (_countdownDimOverlay != null) _countdownDimOverlay.gameObject.SetActive(false);
+                            if (_countdownImage != null) _countdownImage.gameObject.SetActive(false);
+                            if (_songClip != null)
+                            {
+                                _musicSource.Play();
+                            }
+                            _songTime = 0f;
+                        }
                     }
                 }
             }
@@ -1294,6 +1313,7 @@ namespace DoubleMouse
         {
             var img = CreateImage("Seg", parent, _capsuleSprite, color);
             img.type = Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = _capsuleSprite != null ? (_capsuleSprite.rect.height / Mathf.Max(1f, thickness)) : 1f;
             img.raycastTarget = false;
             UpdateCapsuleTransform(img.rectTransform, a, b, thickness);
             return img;
