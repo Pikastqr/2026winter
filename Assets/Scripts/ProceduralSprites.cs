@@ -917,6 +917,31 @@ namespace DoubleMouse
         }
 
         /// <summary>
+        /// Solid white hollow rectangular border sprite used as a Mask for the animated gradient border.
+        /// </summary>
+        public static Sprite CreateBorderMaskSprite(int width = 960, int height = 540, int borderPx = 15)
+        {
+            var tex = NewTexture(width, height);
+            var pixels = new Color32[width * height];
+
+            for (int y = 0; y < height; y++)
+            {
+                bool yEdge = (y < borderPx || y >= height - borderPx);
+                for (int x = 0; x < width; x++)
+                {
+                    bool xEdge = (x < borderPx || x >= width - borderPx);
+                    pixels[y * width + x] = (xEdge || yEdge)
+                        ? new Color32(255, 255, 255, 255)
+                        : new Color32(0, 0, 0, 0);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>
         /// Pure white right triangle split along the bottom-left to top-right diagonal for sliding screen transitions.
         /// </summary>
         public static Sprite CreateDiagonalTriangleSprite(int width = 1280, int height = 720, bool upperLeft = true)

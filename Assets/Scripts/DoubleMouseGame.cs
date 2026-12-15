@@ -188,6 +188,11 @@ namespace DoubleMouse
         // Gameplay Controller
         private RhythmGameController _rhythmController;
 
+        // Shared animated border UI
+        private GameObject _sharedBorderRoot;
+        private RectTransform _sharedBorderGradRect;
+        private float _borderGradAngle;
+
         // Result UI
         private Image _resultBgImage;
         private Image _resultJacketStarFrame;
@@ -230,7 +235,7 @@ namespace DoubleMouse
 
             _uiFont = Font.CreateDynamicFontFromOSFont(
                 new[] { "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "Meiryo", "MS Gothic", "Segoe UI", "Arial" },
-                48
+                64
             );
             _resultFont = Resources.Load<Font>("Fonts/Quantico-BoldItalic")
                 ?? Resources.Load<Font>("Fonts/Quantico-Bold")
@@ -361,6 +366,12 @@ namespace DoubleMouse
                 UpdatePlayTransition();
             }
 
+            if (_sharedBorderRoot != null && _sharedBorderRoot.activeSelf && _sharedBorderGradRect != null)
+            {
+                _borderGradAngle = (_borderGradAngle + Time.unscaledDeltaTime * 36f) % 360f;
+                _sharedBorderGradRect.localRotation = Quaternion.Euler(0f, 0f, -_borderGradAngle);
+            }
+
             switch (_screen)
             {
                 case ScreenState.Title:
@@ -408,9 +419,9 @@ namespace DoubleMouse
             {
                 _transitionPhase = TransitionPhase.None;
                 if (_transitionPanel != null) _transitionPanel.SetActive(false);
-                if (_transitionTargetScreen == ScreenState.Result)
+                if (_transitionTargetScreen == ScreenState.Result || _transitionTargetScreen == ScreenState.SongSelect)
                 {
-                    SetScreen(ScreenState.Result);
+                    SetScreen(_transitionTargetScreen);
                 }
                 return;
             }
@@ -421,7 +432,10 @@ namespace DoubleMouse
             }
             else if (_screen == ScreenState.Result)
             {
-                SetScreen(ScreenState.SongSelect);
+                if (_transitionPhase == TransitionPhase.None)
+                {
+                    StartScreenTransition(ScreenState.SongSelect, CurrentSong, _selectedDifficulty);
+                }
             }
             else if (_screen == ScreenState.SongSelect)
             {
@@ -500,6 +514,7 @@ namespace DoubleMouse
             BuildSongSelectPanel();
             BuildPlayPanel();
             BuildResultPanel();
+            BuildSharedAnimatedBorder();
             BuildTransitionPanel();
             BuildModals();
         }
@@ -514,42 +529,6 @@ namespace DoubleMouse
             var bg = CreateImage("TitleBg", _titlePanel.transform, null, TitleBgColor);
             StretchFull(bg.rectTransform);
             bg.raycastTarget = false;
-
-            Color leftCyan = new Color32(0, 240, 255, 255);
-            Color rightMagenta = new Color32(255, 0, 255, 255);
-            var gradSprite = ProceduralSprites.CreateHorizontalGradientSprite(512, 4, leftCyan, rightMagenta);
-
-            var borderLeft = CreateImage("TitleBorderLeft", _titlePanel.transform, null, leftCyan);
-            borderLeft.rectTransform.anchorMin = new Vector2(0f, 0f);
-            borderLeft.rectTransform.anchorMax = new Vector2(0f, 1f);
-            borderLeft.rectTransform.pivot = new Vector2(0f, 0.5f);
-            borderLeft.rectTransform.anchoredPosition = Vector2.zero;
-            borderLeft.rectTransform.sizeDelta = new Vector2(30f, 0f);
-            borderLeft.raycastTarget = false;
-
-            var borderRight = CreateImage("TitleBorderRight", _titlePanel.transform, null, rightMagenta);
-            borderRight.rectTransform.anchorMin = new Vector2(1f, 0f);
-            borderRight.rectTransform.anchorMax = new Vector2(1f, 1f);
-            borderRight.rectTransform.pivot = new Vector2(1f, 0.5f);
-            borderRight.rectTransform.anchoredPosition = Vector2.zero;
-            borderRight.rectTransform.sizeDelta = new Vector2(30f, 0f);
-            borderRight.raycastTarget = false;
-
-            var borderTop = CreateImage("TitleBorderTop", _titlePanel.transform, gradSprite, Color.white);
-            borderTop.rectTransform.anchorMin = new Vector2(0f, 1f);
-            borderTop.rectTransform.anchorMax = new Vector2(1f, 1f);
-            borderTop.rectTransform.pivot = new Vector2(0.5f, 1f);
-            borderTop.rectTransform.anchoredPosition = Vector2.zero;
-            borderTop.rectTransform.sizeDelta = new Vector2(0f, 30f);
-            borderTop.raycastTarget = false;
-
-            var borderBottom = CreateImage("TitleBorderBottom", _titlePanel.transform, gradSprite, Color.white);
-            borderBottom.rectTransform.anchorMin = new Vector2(0f, 0f);
-            borderBottom.rectTransform.anchorMax = new Vector2(1f, 0f);
-            borderBottom.rectTransform.pivot = new Vector2(0.5f, 0f);
-            borderBottom.rectTransform.anchoredPosition = Vector2.zero;
-            borderBottom.rectTransform.sizeDelta = new Vector2(0f, 30f);
-            borderBottom.raycastTarget = false;
 
             CreateText(
                 "TitleLogo",
@@ -652,8 +631,8 @@ namespace DoubleMouse
                 }
             }
 
-            // Do not trigger simultaneous start while a settings modal is open
-            if (_modal != ModalType.None)
+            // Do not trigger simultaneous start while a settings modal or transition is active
+            if (_modal != ModalType.None || _transitionPhase != TransitionPhase.None)
             {
                 return;
             }
@@ -722,10 +701,11 @@ namespace DoubleMouse
 
         private void ProceedFromTitle()
         {
+            if (_transitionPhase != TransitionPhase.None) return;
             _lastTitleLeftClickTime = -10f;
             _lastTitleRightClickTime = -10f;
             PlayClickSfx();
-            SetScreen(ScreenState.SongSelect);
+            StartScreenTransition(ScreenState.SongSelect, CurrentSong, _selectedDifficulty);
         }
 
         // =========================================================
@@ -842,7 +822,7 @@ namespace DoubleMouse
             );
             var titleShadow = _selectedSongTitleText.gameObject.AddComponent<Shadow>();
             titleShadow.effectColor = new Color(0f, 0f, 0f, 0.72f);
-            titleShadow.effectDistance = new Vector2(4f, -4f);
+            titleShadow.effectDistance = new Vector2(8f, -8f);
 
             // Center Song Carousel: ◀ [PrevJacket] [CenterJacket] [NextJacket] ▶
             var songPrevArrow = CreateIconButton(
@@ -869,11 +849,13 @@ namespace DoubleMouse
 
             // Side jackets (prev / next)
             var leftCard = BuildJacketDisplay("PrevSongJacket", _songSelectPanel.transform, new Vector2(-415f, 42f), 296f, 242f, out _leftStarFrame, out _leftJacketArt);
+            EnableAlphaHitTest(_leftStarFrame);
             var leftCardBtn = leftCard.gameObject.AddComponent<Button>();
             leftCardBtn.targetGraphic = _leftStarFrame;
             leftCardBtn.onClick.AddListener(() => CycleSong(-1));
 
             var rightCard = BuildJacketDisplay("NextSongJacket", _songSelectPanel.transform, new Vector2(415f, 42f), 296f, 242f, out _rightStarFrame, out _rightJacketArt);
+            EnableAlphaHitTest(_rightStarFrame);
             var rightCardBtn = rightCard.gameObject.AddComponent<Button>();
             rightCardBtn.targetGraphic = _rightStarFrame;
             rightCardBtn.onClick.AddListener(() => CycleSong(1));
@@ -1509,6 +1491,7 @@ namespace DoubleMouse
 
             var backImg = backGo.AddComponent<Image>();
             backImg.sprite = menuBtnSprite;
+            EnableAlphaHitTest(backImg);
             _resultBackToSelectBtn = backGo.AddComponent<Button>();
             ApplyButtonColors(_resultBackToSelectBtn);
 
@@ -1517,9 +1500,37 @@ namespace DoubleMouse
 
             _resultBackToSelectBtn.onClick.AddListener(() =>
             {
+                if (_transitionPhase != TransitionPhase.None) return;
                 PlayClickSfx();
-                SetScreen(ScreenState.SongSelect);
+                StartScreenTransition(ScreenState.SongSelect, CurrentSong, _selectedDifficulty);
             });
+        }
+
+        private void BuildSharedAnimatedBorder()
+        {
+            _sharedBorderRoot = new GameObject("AnimatedGradientBorder");
+            _sharedBorderRoot.transform.SetParent(_viewportRect, false);
+            var rootRect = _sharedBorderRoot.AddComponent<RectTransform>();
+            StretchFull(rootRect);
+
+            var maskImg = _sharedBorderRoot.AddComponent<Image>();
+            maskImg.sprite = ProceduralSprites.CreateBorderMaskSprite(960, 540, 15);
+            maskImg.raycastTarget = false;
+
+            var mask = _sharedBorderRoot.AddComponent<Mask>();
+            mask.showMaskGraphic = false;
+
+            var gradSprite = ProceduralSprites.CreateHorizontalGradientSprite(
+                256,
+                4,
+                new Color32(0, 240, 255, 255),
+                new Color32(255, 0, 255, 255)
+            );
+            var gradImg = CreateImage("RotatingGradient", _sharedBorderRoot.transform, gradSprite, Color.white);
+            gradImg.raycastTarget = false;
+            _sharedBorderGradRect = gradImg.rectTransform;
+            _sharedBorderGradRect.anchoredPosition = Vector2.zero;
+            _sharedBorderGradRect.sizeDelta = new Vector2(2400f, 2400f);
         }
 
         private Text BuildResultJudgeRow(Transform parent, string labelName, Sprite labelSprite, float labelY, Vector2 labelSize, float valueY)
@@ -1707,6 +1718,10 @@ namespace DoubleMouse
                 {
                     _transitionPhase = TransitionPhase.None;
                     if (_transitionPanel != null) _transitionPanel.SetActive(false);
+                    if (_screen == ScreenState.Playing)
+                    {
+                        _rhythmController?.BeginCountdown();
+                    }
                 }
             }
         }
@@ -1729,6 +1744,10 @@ namespace DoubleMouse
             _songSelectPanel.SetActive(next == ScreenState.SongSelect);
             _playPanel.SetActive(next == ScreenState.Playing);
             _resultPanel.SetActive(next == ScreenState.Result);
+            if (_sharedBorderRoot != null)
+            {
+                _sharedBorderRoot.SetActive(next == ScreenState.Title || next == ScreenState.SongSelect || next == ScreenState.Result);
+            }
 
             if (next != ScreenState.Playing)
             {
@@ -1748,7 +1767,8 @@ namespace DoubleMouse
             }
             else if (next == ScreenState.Playing)
             {
-                _rhythmController?.StartGame(CurrentSong, _selectedDifficulty, _rhythmApproachSpeed);
+                bool waitForTransition = _transitionPhase != TransitionPhase.None;
+                _rhythmController?.StartGame(CurrentSong, _selectedDifficulty, _rhythmApproachSpeed, waitForTransition);
             }
             else if (next == ScreenState.Result)
             {
@@ -1864,7 +1884,7 @@ namespace DoubleMouse
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
-            int ss = fontSize <= 120 ? 2 : 1;
+            int ss = fontSize <= 48 ? 4 : 2;
             var rect = go.AddComponent<RectTransform>();
             rect.anchoredPosition = pos;
             rect.sizeDelta = size * ss;
@@ -1881,6 +1901,14 @@ namespace DoubleMouse
             txt.verticalOverflow = VerticalWrapMode.Overflow;
             txt.raycastTarget = false;
             return txt;
+        }
+
+        private static void EnableAlphaHitTest(Image img, float threshold = 0.5f)
+        {
+            if (img != null && img.sprite != null && img.sprite.texture != null && img.sprite.texture.isReadable)
+            {
+                img.alphaHitTestMinimumThreshold = threshold;
+            }
         }
 
         private static void ApplyButtonColors(Button btn)
@@ -1913,6 +1941,7 @@ namespace DoubleMouse
             var img = go.AddComponent<Image>();
             img.sprite = sprite;
             img.color = tint;
+            EnableAlphaHitTest(img);
 
             var btn = go.AddComponent<Button>();
             ApplyButtonColors(btn);
@@ -1937,6 +1966,7 @@ namespace DoubleMouse
             var img = go.AddComponent<Image>();
             img.sprite = sprite;
             img.color = Color.white;
+            EnableAlphaHitTest(img);
 
             var btn = go.AddComponent<Button>();
             ApplyButtonColors(btn);

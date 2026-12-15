@@ -379,7 +379,26 @@ namespace DoubleMouse
         public static Sprite TryLoadCustomJacket(SongMetadata song)
         {
             if (song == null || string.IsNullOrEmpty(song.id)) return null;
-            return Resources.Load<Sprite>("Jackets/" + song.id);
+            string resourcePath = "Jackets/" + song.id;
+            var sprite = Resources.Load<Sprite>(resourcePath);
+            if (sprite != null)
+            {
+                return sprite;
+            }
+
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex == null)
+            {
+                return null;
+            }
+
+            tex.wrapMode = TextureWrapMode.Clamp;
+            return Sprite.Create(
+                tex,
+                new Rect(0f, 0f, tex.width, tex.height),
+                new Vector2(0.5f, 0.5f),
+                100f
+            );
         }
     }
 }

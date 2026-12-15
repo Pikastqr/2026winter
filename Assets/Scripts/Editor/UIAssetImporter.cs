@@ -7,7 +7,9 @@ namespace DoubleMouse.Editor
     {
         private void OnPreprocessTexture()
         {
-            if (!assetPath.StartsWith("Assets/Resources/UI/") || !assetPath.EndsWith(".png"))
+            bool isUi = assetPath.StartsWith("Assets/Resources/UI/");
+            bool isJacket = assetPath.StartsWith("Assets/Resources/Jackets/");
+            if ((!isUi && !isJacket) || !assetPath.EndsWith(".png"))
             {
                 return;
             }

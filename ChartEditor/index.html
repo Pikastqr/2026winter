@@ -634,8 +634,8 @@
   // Exact Unity 1920x1080 constants matching RhythmGameController.cs
   const REF_W = 1920;
   const REF_H = 1080;
-  const GRID_COLS = 10;
-  const GRID_ROWS = 7;
+  const GRID_COLS = 12;
+  const GRID_ROWS = 9;
 
   const LONG_OUTER_W = 119;
   const LONG_INNER_W = 84;
@@ -705,11 +705,11 @@
     return songs.find(s => s.id === currentSongId) || songs[0];
   }
 
-  // Unity coordinate mapping: center (0,0), x in [-648..+648], y in [+270..-270]
+  // Unity coordinate mapping: center (0,0), x in [-792..+792], y in [+360..-360]
   function gridToUnity(gx, gy) {
     return {
-      x: Math.round((gx - 4.5) * 144 * 10) / 10,
-      y: Math.round((3 - gy) * 90 * 10) / 10
+      x: Math.round((gx - (GRID_COLS - 1) / 2) * 144 * 10) / 10,
+      y: Math.round(((GRID_ROWS - 1) / 2 - gy) * 90 * 10) / 10
     };
   }
   function unityToCanvas(ux, uy) {
@@ -722,8 +722,8 @@
   function canvasToGrid(cx, cy) {
     const ux = cx - REF_W * 0.5;
     const uy = REF_H * 0.5 - cy;
-    const gx = Math.round(ux / 144 + 4.5);
-    const gy = Math.round(3 - uy / 90);
+    const gx = Math.round(ux / 144 + (GRID_COLS - 1) / 2);
+    const gy = Math.round((GRID_ROWS - 1) / 2 - uy / 90);
     return {
       gx: Math.max(0, Math.min(GRID_COLS - 1, gx)),
       gy: Math.max(0, Math.min(GRID_ROWS - 1, gy))
@@ -1302,8 +1302,12 @@
 
     notes = (data.notes || []).map((n, idx) => {
       const b = typeof n.beat === "number" ? n.beat : secToBeat(n.time ?? beatOffset);
-      const gx = typeof n.gx === "number" ? n.gx : Math.max(0, Math.min(9, Math.round((n.x || 0) / 144 + 4.5)));
-      const gy = typeof n.gy === "number" ? n.gy : Math.max(0, Math.min(6, Math.round(3 - (n.y || 0) / 90)));
+      const gx = typeof n.x === "number"
+        ? Math.max(0, Math.min(GRID_COLS - 1, Math.round(n.x / 144 + (GRID_COLS - 1) / 2)))
+        : Math.max(0, Math.min(GRID_COLS - 1, typeof n.gx === "number" ? n.gx : 0));
+      const gy = typeof n.y === "number"
+        ? Math.max(0, Math.min(GRID_ROWS - 1, Math.round((GRID_ROWS - 1) / 2 - n.y / 90)))
+        : Math.max(0, Math.min(GRID_ROWS - 1, typeof n.gy === "number" ? n.gy : 0));
       const u = gridToUnity(gx, gy);
       const t = beatToSec(b);
       return {
@@ -1320,9 +1324,6 @@
       };
     });
 
-    if (notes.length === 0) {
-      notes.push(createInitialStartNote());
-    }
     undoStack = [];
     redoStack = [];
     selectedNotes.clear();
@@ -1405,7 +1406,10 @@
       beatOffset = meta.beatOffset ?? 0.3197;
       songDuration = meta.duration || 92.855;
       if (reloadAudio) {
+        currentBeat = 0;
+        timelineCenterBeat = 0;
         audio.src = `/audio/${encodeURIComponent(meta.audioFile || "RhythmSong.ogg")}`;
+        audio.load();
       }
     }
     renderSongListPopover();
@@ -1876,7 +1880,7 @@
   function renderEditStage() {
     drawPlayfieldFrame();
 
-    // 10x7 snapping grid (at exact Unity coordinates)
+    // 12x9 snapping grid (at exact Unity coordinates)
     ctx.strokeStyle = "rgba(255, 255, 255, 0.09)";
     ctx.lineWidth = 1.5;
     for (let gx = 0; gx < GRID_COLS; gx++) {
@@ -2279,6 +2283,22 @@
     renderAll();
   }
 
+  function seekAndPlayAudio(startSec, rate) {
+    audio.playbackRate = rate;
+    if (audio.readyState >= 1) {
+      audio.currentTime = startSec;
+      return audio.play();
+    }
+    return new Promise((resolve, reject) => {
+      const onLoaded = () => {
+        audio.playbackRate = rate;
+        audio.currentTime = startSec;
+        audio.play().then(resolve, reject);
+      };
+      audio.addEventListener("loadedmetadata", onLoaded, { once: true });
+    });
+  }
+
   function startStepPlay() {
     if (playMode === "step") {
       stopPlayback();
@@ -2286,11 +2306,10 @@
     }
     stopPlayback();
     ensureWebAudio();
-    const startSec = beatToSec(currentBeat);
+    const startSec = currentBeat === 0 ? 0 : beatToSec(currentBeat);
+    const rate = parseFloat(document.getElementById("rateSelect").value) || 1.0;
     stepTriggeredSet = new Set(notes.filter(n => n.time < startSec - 0.01));
-    audio.playbackRate = parseFloat(document.getElementById("rateSelect").value) || 1.0;
-    audio.currentTime = startSec;
-    audio.play().then(() => {
+    seekAndPlayAudio(startSec, rate).then(() => {
       playMode = "step";
       playBtn.textContent = "⏸";
       requestAnimationFrame(stepPlaybackTick);
@@ -2328,7 +2347,8 @@
     stopPlayback();
     ensureWebAudio();
 
-    const startSec = Math.max(0, beatToSec(currentBeat) - (currentBeat === 0 ? beatOffset : 0));
+    const startSec = currentBeat === 0 ? 0 : beatToSec(currentBeat);
+    const rate = parseFloat(document.getElementById("rateSelect").value) || 1.0;
     previewSongTime = startSec;
     previewLastFramePerf = performance.now();
     previewTriggeredSet = new Set(notes.filter(n => n.time < startSec - 0.005));
@@ -2344,9 +2364,7 @@
     previewBtn.classList.add("preview-active");
     previewBtn.textContent = "⏹ プレビュー停止";
 
-    audio.playbackRate = parseFloat(document.getElementById("rateSelect").value) || 1.0;
-    audio.currentTime = startSec;
-    audio.play().catch(() => {
+    seekAndPlayAudio(startSec, rate).catch(() => {
       // Even without audio file loaded, allow silent visual 60fps preview!
     });
     requestAnimationFrame(previewTick);
@@ -2760,7 +2778,7 @@
   document.getElementById("clearBtn").addEventListener("click", () => {
     if (!confirm(`${currentSongId} [${currentDiff}] を全消去しますか？`)) return;
     pushUndo();
-    notes = [createInitialStartNote()];
+    notes = [];
     selectedNotes.clear();
     activeLongByHand = [0, 0];
     recalcCounters();

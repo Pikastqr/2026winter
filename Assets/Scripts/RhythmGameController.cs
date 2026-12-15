@@ -143,6 +143,7 @@ namespace DoubleMouse
         private readonly Sprite _judgeGreatSprite;
         private readonly Sprite _judgeGoodSprite;
         private readonly Sprite _judgeMissSprite;
+        private readonly Sprite[] _countdownSprites = new Sprite[4];
 
         private RectTransform _longOuterLayer;
         private RectTransform _longInnerLayer;
@@ -163,6 +164,9 @@ namespace DoubleMouse
         private Text _hudScoreText;
         private RectTransform _progressFill;
         private readonly List<Image> _borderImages = new List<Image>(6);
+        private Image _countdownDimOverlay;
+        private Image _countdownImage;
+        private RectTransform _countdownImageRect;
 
         private AudioClip _songClip;
         private SongMetadata _currentSong;
@@ -176,12 +180,23 @@ namespace DoubleMouse
         private readonly List<BurstRing> _bursts = new List<BurstRing>(24);
         private readonly List<Vector2> _tmpPathPoints = new List<Vector2>(8);
 
+        private const float CountdownInitialDelay = 0.50f;
+        private const float CountdownStepDuration = 1.00f;
+        private const float CountdownPostStartDelay = 1.00f;
+        private const float CountdownTotalToSongStart = CountdownInitialDelay + 4f * CountdownStepDuration + CountdownPostStartDelay;
+        private const float CountdownFadeInFrac = 0.30f;
+        private const float CountdownFadeOutStartFrac = 0.65f;
+        private const float CountdownDimFadeStart = CountdownInitialDelay + 3f * CountdownStepDuration + CountdownFadeOutStartFrac * CountdownStepDuration;
+        private const float CountdownDimFadeDuration = 0.22f;
+
         private int _nextSpawnIdx;
         private float _songTime;
         private float _effectiveApproachTime = 1.0f;
         private float _lastNoteEndTime;
         private bool _songStarted;
         private bool _isPlaying;
+        private bool _waitingForTransition;
+        private float _countdownElapsed;
 
         private Vector2 _bluePos;
         private Vector2 _orangePos;
@@ -244,6 +259,10 @@ namespace DoubleMouse
             _judgeGreatSprite = LoadSpriteFromResources("UI/Judge_Great");
             _judgeGoodSprite = LoadSpriteFromResources("UI/Judge_Good");
             _judgeMissSprite = LoadSpriteFromResources("UI/Judge_Miss");
+            _countdownSprites[0] = LoadSpriteFromResources("UI/Countdown_3");
+            _countdownSprites[1] = LoadSpriteFromResources("UI/Countdown_2");
+            _countdownSprites[2] = LoadSpriteFromResources("UI/Countdown_1");
+            _countdownSprites[3] = LoadSpriteFromResources("UI/Countdown_Start");
 
             BuildPlayfield();
         }
@@ -340,6 +359,17 @@ namespace DoubleMouse
 
             _hudScoreText = CreateText("ScoreHud", _panel.transform, "0.000%", new Vector2(520f, 474f), new Vector2(520f, 64f), 50, Color.white, FontStyle.Normal, TextAnchor.MiddleRight);
             _hudScoreText.font = _quanticoFont;
+
+            _countdownDimOverlay = CreateImage("CountdownDimOverlay", _panel.transform, null, new Color(0f, 0f, 0f, 0.5f));
+            StretchFull(_countdownDimOverlay.rectTransform);
+            _countdownDimOverlay.raycastTarget = false;
+            _countdownDimOverlay.gameObject.SetActive(false);
+
+            _countdownImage = CreateImage("CountdownImage", _panel.transform, null, Color.white);
+            _countdownImage.preserveAspect = true;
+            _countdownImage.raycastTarget = false;
+            _countdownImageRect = _countdownImage.rectTransform;
+            _countdownImage.gameObject.SetActive(false);
         }
 
         private Image CreateBorderEdge(string name, float axMin, float ayMin, float axMax, float ayMax, Vector2 pos, Vector2 size)
@@ -360,7 +390,7 @@ namespace DoubleMouse
             return chart != null ? Mathf.Max(0.45f, chart.approachTime) : RhythmDifficultyInfo.GetDefaultApproachTime(difficulty);
         }
 
-        public void StartGame(SongMetadata song, RhythmDifficulty difficulty, float approachSpeedMultiplier = 1.0f)
+        public void StartGame(SongMetadata song, RhythmDifficulty difficulty, float approachSpeedMultiplier = 1.0f, bool waitForTransition = false)
         {
             CleanupLiveObjects();
 
@@ -393,10 +423,22 @@ namespace DoubleMouse
             if (_hudComboRect != null) _hudComboRect.anchoredPosition = _comboBasePos;
 
             _nextSpawnIdx = 0;
-            _songTime = -Mathf.Max(1.4f, _effectiveApproachTime + 0.2f);
+            _waitingForTransition = waitForTransition;
+            _countdownElapsed = 0f;
+            _songTime = -CountdownTotalToSongStart;
             _songStarted = false;
             _isPlaying = true;
             _lastNoteEndTime = 10f;
+
+            if (_countdownDimOverlay != null)
+            {
+                _countdownDimOverlay.color = new Color(0f, 0f, 0f, 0.5f);
+                _countdownDimOverlay.gameObject.SetActive(true);
+            }
+            if (_countdownImage != null)
+            {
+                _countdownImage.gameObject.SetActive(false);
+            }
 
             if (_currentChart != null && _currentChart.notes != null && _currentChart.notes.Count > 0)
             {
@@ -446,9 +488,20 @@ namespace DoubleMouse
             _musicSource.loop = false;
         }
 
+        public void BeginCountdown()
+        {
+            if (!_isPlaying) return;
+            _waitingForTransition = false;
+            _countdownElapsed = 0f;
+            _songTime = -CountdownTotalToSongStart;
+        }
+
         public void StopGame()
         {
             _isPlaying = false;
+            _waitingForTransition = false;
+            if (_countdownDimOverlay != null) _countdownDimOverlay.gameObject.SetActive(false);
+            if (_countdownImage != null) _countdownImage.gameObject.SetActive(false);
             _musicSource.Stop();
             CleanupLiveObjects();
         }
@@ -459,15 +512,22 @@ namespace DoubleMouse
 
             if (!_songStarted)
             {
-                _songTime += Time.deltaTime;
-                if (_songTime >= 0f)
+                if (!_waitingForTransition)
                 {
-                    _songStarted = true;
-                    if (_songClip != null)
+                    _countdownElapsed += Time.deltaTime;
+                    _songTime = _countdownElapsed - CountdownTotalToSongStart;
+                    UpdateCountdownVisuals();
+                    if (_songTime >= 0f)
                     {
-                        _musicSource.Play();
+                        _songStarted = true;
+                        if (_countdownDimOverlay != null) _countdownDimOverlay.gameObject.SetActive(false);
+                        if (_countdownImage != null) _countdownImage.gameObject.SetActive(false);
+                        if (_songClip != null)
+                        {
+                            _musicSource.Play();
+                        }
+                        _songTime = 0f;
                     }
-                    _songTime = 0f;
                 }
             }
             else if (_songClip != null && _musicSource.isPlaying)
@@ -525,7 +585,7 @@ namespace DoubleMouse
             _orangePulse = Mathf.Max(0f, _orangePulse - Time.deltaTime * 7f);
             UpdateCrosshairVisuals();
 
-            if (_currentChart != null && _currentChart.notes != null)
+            if (!_waitingForTransition && _countdownElapsed >= CountdownDimFadeStart && _currentChart != null && _currentChart.notes != null)
             {
                 float approach = _effectiveApproachTime;
                 while (_nextSpawnIdx < _currentChart.notes.Count)
@@ -548,11 +608,91 @@ namespace DoubleMouse
             UpdateComboAnimation();
             UpdateHud();
 
-            float endTarget = _songClip != null ? Mathf.Min(_songClip.length - 0.1f, _lastNoteEndTime + 2.2f) : (_lastNoteEndTime + 2.0f);
-            if (_songStarted && ((_songClip != null && !_musicSource.isPlaying && _songTime > 5f) || _songTime >= endTarget))
+            if (_songStarted)
             {
-                FinishSong();
+                bool finished = _songClip != null
+                    ? ((!_musicSource.isPlaying && _songTime > 1.0f) || _songTime >= _songClip.length - 0.05f)
+                    : (_songTime >= _lastNoteEndTime + 2.0f);
+                if (finished)
+                {
+                    FinishSong();
+                }
             }
+        }
+
+        private void UpdateCountdownVisuals()
+        {
+            if (_countdownDimOverlay != null)
+            {
+                if (_countdownElapsed < CountdownDimFadeStart)
+                {
+                    _countdownDimOverlay.color = new Color(0f, 0f, 0f, 0.5f);
+                    if (!_countdownDimOverlay.gameObject.activeSelf) _countdownDimOverlay.gameObject.SetActive(true);
+                }
+                else
+                {
+                    float dimT = Mathf.Clamp01((_countdownElapsed - CountdownDimFadeStart) / CountdownDimFadeDuration);
+                    float dimAlpha = 0.5f * (1f - dimT);
+                    if (dimAlpha <= 0.001f)
+                    {
+                        if (_countdownDimOverlay.gameObject.activeSelf) _countdownDimOverlay.gameObject.SetActive(false);
+                    }
+                    else
+                    {
+                        _countdownDimOverlay.color = new Color(0f, 0f, 0f, dimAlpha);
+                    }
+                }
+            }
+
+            if (_countdownImage == null || _countdownImageRect == null) return;
+
+            float stepTime = _countdownElapsed - CountdownInitialDelay;
+            int stepIndex = stepTime >= 0f ? Mathf.FloorToInt(stepTime / CountdownStepDuration) : -1;
+            if (stepIndex < 0 || stepIndex >= _countdownSprites.Length)
+            {
+                if (_countdownImage.gameObject.activeSelf) _countdownImage.gameObject.SetActive(false);
+                return;
+            }
+
+            Sprite spr = _countdownSprites[stepIndex];
+            if (spr == null)
+            {
+                if (_countdownImage.gameObject.activeSelf) _countdownImage.gameObject.SetActive(false);
+                return;
+            }
+
+            float localT = (stepTime - stepIndex * CountdownStepDuration) / CountdownStepDuration;
+            float alpha;
+            float offsetY;
+            if (localT < CountdownFadeInFrac)
+            {
+                float p = Mathf.Clamp01(localT / CountdownFadeInFrac);
+                float ease = 1f - Mathf.Pow(1f - p, 3f);
+                alpha = ease;
+                offsetY = Mathf.Lerp(64f, 0f, ease);
+            }
+            else if (localT < CountdownFadeOutStartFrac)
+            {
+                alpha = 1f;
+                offsetY = 0f;
+            }
+            else
+            {
+                float p = Mathf.Clamp01((localT - CountdownFadeOutStartFrac) / Mathf.Max(0.01f, 1f - CountdownFadeOutStartFrac));
+                alpha = 1f - p * p;
+                offsetY = 0f;
+            }
+
+            if (_countdownImage.sprite != spr)
+            {
+                _countdownImage.sprite = spr;
+            }
+            float targetH = stepIndex == 3 ? 165f : 185f;
+            float targetW = targetH * (spr.rect.width / Mathf.Max(1f, spr.rect.height));
+            _countdownImageRect.sizeDelta = new Vector2(targetW, targetH);
+            _countdownImageRect.anchoredPosition = new Vector2(0f, offsetY);
+            _countdownImage.color = new Color(1f, 1f, 1f, alpha);
+            if (!_countdownImage.gameObject.activeSelf) _countdownImage.gameObject.SetActive(true);
         }
 
         private void TriggerComboHop()
