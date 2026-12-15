@@ -284,7 +284,7 @@ namespace DoubleMouse
             _leftSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(LeftSensKey, 1.25f), 0.2f, 4.0f);
             _rightSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(RightSensKey, 1.25f), 0.2f, 4.0f);
             _rhythmApproachSpeed = Mathf.Clamp(PlayerPrefs.GetFloat(RhythmSpeedKey, 1.0f), 0.5f, 2.5f);
-            _selectedDifficulty = (RhythmDifficulty)Mathf.Clamp(PlayerPrefs.GetInt(LastDiffKey, (int)RhythmDifficulty.Stardust), 0, RhythmDifficultyInfo.Count - 1);
+            _selectedDifficulty = RhythmDifficulty.Stardust;
 
             ReloadSongList();
 
