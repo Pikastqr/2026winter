@@ -2173,6 +2173,13 @@
     ctx.restore();
 
     // 3. Notes Layer: Note heads + shrinking Approach Rings (2.35x -> 1.0x, alpha 0.25 -> 0.95)
+    for (const sp of activeSpans) {
+      const last = sp.grp[sp.grp.length - 1];
+      if (last.type === 5 && tNow < last.time - approach) {
+        const pEnd = unityToCanvas(last.x, last.y);
+        drawUnityNoteHead(last, pEnd.cx, pEnd.cy, 1.0, false);
+      }
+    }
     for (const n of liveNotes) {
       const p = unityToCanvas(n.x, n.y);
       // In real gameplay, LongMid looks identical to Tap (124px thick ring + approach ring, no diamond)

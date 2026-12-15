@@ -71,6 +71,7 @@ namespace DoubleMouse
             public readonly List<LongSegmentVisual> Segments = new List<LongSegmentVisual>(8);
             public RectTransform TrackOrbRect;
             public Image TrackOrbImage;
+            public Image EndCriticalStarImage;
         }
 
         private sealed class FloatingJudge
@@ -1117,6 +1118,19 @@ namespace DoubleMouse
                 if (n.longId > 0)
                 {
                     EnsureLongSpanVisual(n.longId, n.hand, noteColor);
+                    if (ntype == RhythmNoteType.LongEndCritical)
+                    {
+                        for (int s = 0; s < _liveLongSpans.Count; s++)
+                        {
+                            var span = _liveLongSpans[s];
+                            if (span.LongId == n.longId && span.EndCriticalStarImage != null)
+                            {
+                                UnityEngine.Object.Destroy(span.EndCriticalStarImage.gameObject);
+                                span.EndCriticalStarImage = null;
+                                break;
+                            }
+                        }
+                    }
                 }
 
                 var root = new GameObject($"Note_{ntype}");
@@ -1278,6 +1292,16 @@ namespace DoubleMouse
             orbImg.gameObject.SetActive(false);
             span.TrackOrbRect = orbImg.rectTransform;
             span.TrackOrbImage = orbImg;
+
+            var lastNode = span.Nodes[span.Nodes.Count - 1];
+            if ((RhythmNoteType)lastNode.type == RhythmNoteType.LongEndCritical)
+            {
+                var endStarImg = CreateImage($"LongSpanEndCritStar_{longId}", _notesLayer, _hollowStarSprite, noteColor);
+                endStarImg.raycastTarget = false;
+                endStarImg.rectTransform.anchoredPosition = new Vector2(lastNode.x, lastNode.y);
+                endStarImg.rectTransform.sizeDelta = new Vector2(141f, 141f);
+                span.EndCriticalStarImage = endStarImg;
+            }
 
             _liveLongSpans.Add(span);
         }
@@ -1769,6 +1793,7 @@ namespace DoubleMouse
             if (span.InnerObj != null) UnityEngine.Object.Destroy(span.InnerObj);
             if (span.ChevronsObj != null) UnityEngine.Object.Destroy(span.ChevronsObj);
             if (span.TrackOrbImage != null) UnityEngine.Object.Destroy(span.TrackOrbImage.gameObject);
+            if (span.EndCriticalStarImage != null) UnityEngine.Object.Destroy(span.EndCriticalStarImage.gameObject);
         }
 
         private void CleanupLiveObjects()
