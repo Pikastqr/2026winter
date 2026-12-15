@@ -36,14 +36,14 @@ def load_songs_registry():
     return {
         "songs": [
             {
-                "id": "RhythmSong",
-                "title": "RhythmSong",
-                "audioFile": "RhythmSong.ogg",
-                "bpm": 152.0,
-                "beatOffset": 0.3197,
-                "duration": 92.855,
-                "jacketColorA": "#142878",
-                "jacketColorB": "#E000C8",
+                "id": "pikaMusic",
+                "title": "pikaMusic",
+                "audioFile": "pikaMusic.wav",
+                "bpm": 136.0,
+                "beatOffset": 0.0,
+                "duration": 105.509,
+                "jacketColorA": "#5AB2FF",
+                "jacketColorB": "#1CF200",
             }
         ]
     }
@@ -114,8 +114,8 @@ class EditorHandler(http.server.SimpleHTTPRequestHandler):
                     "songId": song_id,
                     "difficulty": diff_key,
                     "approachTime": DIFFICULTY_DEFAULTS.get(diff_key, 1.0),
-                    "bpm": meta.get("bpm", 152.0),
-                    "beatOffset": meta.get("beatOffset", 0.3197),
+                    "bpm": meta.get("bpm", 136.0),
+                    "beatOffset": meta.get("beatOffset", 0.0),
                     "notes": [],
                 })
             return

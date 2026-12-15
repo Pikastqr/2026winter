@@ -325,7 +325,7 @@ namespace DoubleMouse
             {
                 _songs = new List<SongMetadata>
                 {
-                    new SongMetadata { id = "RhythmSong", title = "RhythmSong", audioFile = "RhythmSong.ogg" }
+                    new SongMetadata { id = "pikaMusic", title = "pikaMusic", audioFile = "pikaMusic.wav", bpm = 136.0f, beatOffset = 0.0f, duration = 105.509f, jacketColorA = "#5AB2FF", jacketColorB = "#1CF200" }
                 };
             }
 
@@ -812,7 +812,7 @@ namespace DoubleMouse
             _selectedSongTitleText = CreateText(
                 "SelectedSongTitle",
                 _songSelectPanel.transform,
-                "RhythmSong   —   BPM 152  (0 Notes)",
+                "pikaMusic   —   BPM 136  (0 Notes)",
                 new Vector2(0f, 322f),
                 new Vector2(960f, 44f),
                 26,

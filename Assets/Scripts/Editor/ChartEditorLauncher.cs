@@ -342,8 +342,8 @@ namespace DoubleMouse.EditorTools
                     {
                         var reg = LoadSongsRegistryFromDisk(songsFile);
                         SongMetadata meta = reg.songs.Find(s => s.id == songId);
-                        float bpm = meta != null ? meta.bpm : 152.0f;
-                        float offset = meta != null ? meta.beatOffset : 0.3197f;
+                        float bpm = meta != null ? meta.bpm : 136.0f;
+                        float offset = meta != null ? meta.beatOffset : 0.0f;
                         float app = diffKey == "Stardust" ? 1.20f : (diffKey == "Comet" ? 1.05f : (diffKey == "Meteor" ? 0.90f : 0.76f));
                         var empty = new DifficultyChart
                         {
@@ -477,12 +477,14 @@ namespace DoubleMouse.EditorTools
                 {
                     new SongMetadata
                     {
-                        id = "RhythmSong",
-                        title = "RhythmSong",
-                        audioFile = "RhythmSong.ogg",
-                        bpm = 152.0f,
-                        beatOffset = 0.3197f,
-                        duration = 92.855f
+                        id = "pikaMusic",
+                        title = "pikaMusic",
+                        audioFile = "pikaMusic.wav",
+                        bpm = 136.0f,
+                        beatOffset = 0.0f,
+                        duration = 105.509f,
+                        jacketColorA = "#5AB2FF",
+                        jacketColorB = "#1CF200"
                     }
                 }
             };

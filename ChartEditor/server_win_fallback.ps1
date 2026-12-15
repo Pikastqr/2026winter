@@ -93,7 +93,7 @@ try {
                 if (Test-Path $SongsFile) {
                     $Obj = Get-Content $SongsFile -Raw -Encoding UTF8 | ConvertFrom-Json
                 } else {
-                    $Obj = [pscustomobject]@{ songs = @([pscustomobject]@{ id="RhythmSong"; title="RhythmSong"; audioFile="RhythmSong.ogg"; bpm=152.0; beatOffset=0.3197; duration=92.855; jacketColorA="#142878"; jacketColorB="#E000C8" }) }
+                    $Obj = [pscustomobject]@{ songs = @([pscustomobject]@{ id="pikaMusic"; title="pikaMusic"; audioFile="pikaMusic.wav"; bpm=136.0; beatOffset=0.0; duration=105.509; jacketColorA="#5AB2FF"; jacketColorB="#1CF200" }) }
                 }
                 $Out = [ordered]@{ songs = $Obj.songs; availableAudioFiles = $AudioList }
                 $JsonBytes = [System.Text.Encoding]::UTF8.GetBytes(($Out | ConvertTo-Json -Depth 10))

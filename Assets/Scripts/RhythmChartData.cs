@@ -287,21 +287,21 @@ namespace DoubleMouse
             {
                 new SongMetadata
                 {
-                    id = "RhythmSong",
-                    title = "RhythmSong",
-                    audioFile = "RhythmSong.ogg",
-                    bpm = 152.0f,
-                    beatOffset = 0.3197f,
-                    duration = 92.855f,
-                    jacketColorA = "#142878",
-                    jacketColorB = "#E000C8"
+                    id = "pikaMusic",
+                    title = "pikaMusic",
+                    audioFile = "pikaMusic.wav",
+                    bpm = 136.0f,
+                    beatOffset = 0.0f,
+                    duration = 105.509f,
+                    jacketColorA = "#5AB2FF",
+                    jacketColorB = "#1CF200"
                 }
             };
         }
 
         public static DifficultyChart LoadChart(SongMetadata song, RhythmDifficulty difficulty)
         {
-            string songId = song != null && !string.IsNullOrEmpty(song.id) ? song.id : "RhythmSong";
+            string songId = song != null && !string.IsNullOrEmpty(song.id) ? song.id : "pikaMusic";
             string diffKey = RhythmDifficultyInfo.GetFileKey(difficulty);
             string fileName = $"{songId}_{diffKey}";
 
@@ -358,22 +358,22 @@ namespace DoubleMouse
                 songId = songId,
                 difficulty = diffKey,
                 approachTime = RhythmDifficultyInfo.GetDefaultApproachTime(difficulty),
-                bpm = song != null ? song.bpm : 152.0f,
-                beatOffset = song != null ? song.beatOffset : 0.3197f,
+                bpm = song != null ? song.bpm : 136.0f,
+                beatOffset = song != null ? song.beatOffset : 0.0f,
                 notes = new List<RhythmNoteData>()
             };
         }
 
         public static AudioClip LoadSongAudio(SongMetadata song)
         {
-            string rawName = song != null && !string.IsNullOrEmpty(song.audioFile) ? song.audioFile : "RhythmSong.ogg";
+            string rawName = song != null && !string.IsNullOrEmpty(song.audioFile) ? song.audioFile : "pikaMusic.wav";
             string baseName = Path.GetFileNameWithoutExtension(rawName);
             var clip = Resources.Load<AudioClip>("Audio/" + baseName);
             if (clip != null)
             {
                 return clip;
             }
-            return Resources.Load<AudioClip>("Audio/RhythmSong");
+            return Resources.Load<AudioClip>("Audio/pikaMusic");
         }
 
         public static Sprite TryLoadCustomJacket(SongMetadata song)
