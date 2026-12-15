@@ -87,10 +87,7 @@ namespace DoubleMouse
         private Sprite _judgeGreatSprite;
         private Sprite _judgeGoodSprite;
         private Sprite _judgeMissSprite;
-        private Sprite _rankSSprite;
-        private Sprite _rankASprite;
-        private Sprite _rankBSprite;
-        private Sprite _rankCSprite;
+        private readonly Dictionary<string, Sprite> _rankSprites = new Dictionary<string, Sprite>();
         private Sprite _titleLogoSprite;
         private Sprite _titleDoubleClickSprite;
         private Sprite _leftTriSprite;
@@ -263,10 +260,7 @@ namespace DoubleMouse
             _judgeGreatSprite = LoadSpriteFromResources("UI/Judge_Great");
             _judgeGoodSprite = LoadSpriteFromResources("UI/Judge_Good");
             _judgeMissSprite = LoadSpriteFromResources("UI/Judge_Miss");
-            _rankSSprite = LoadSpriteFromResources("UI/Rank_S");
-            _rankASprite = LoadSpriteFromResources("UI/Rank_A");
-            _rankBSprite = LoadSpriteFromResources("UI/Rank_B");
-            _rankCSprite = LoadSpriteFromResources("UI/Rank_C");
+            LoadRankSprites();
             _titleLogoSprite = LoadSpriteFromResources("UI/Title_Logo");
             _titleDoubleClickSprite = LoadSpriteFromResources("UI/Title_DoubleClick");
             _leftTriSprite = ProceduralSprites.CreateDiagonalTriangleSprite(1280, 720, true);
@@ -1452,7 +1446,8 @@ namespace DoubleMouse
             _resultDiffEmblem.raycastTarget = false;
 
             // Right side: Rank emblem inside crown diamond
-            _resultRankImage = CreateImage("ResultRankImage", _resultPanel.transform, _rankSSprite, Color.white);
+            _rankSprites.TryGetValue("X", out var initialRankSprite);
+            _resultRankImage = CreateImage("ResultRankImage", _resultPanel.transform, initialRankSprite, Color.white);
             _resultRankImage.rectTransform.anchoredPosition = new Vector2(480f, 294f);
             _resultRankImage.rectTransform.sizeDelta = new Vector2(118f, 114f);
             _resultRankImage.preserveAspect = true;
@@ -1595,18 +1590,22 @@ namespace DoubleMouse
                 _resultDiffEmblem.sprite = _diffEmblemSprites[(int)res.Difficulty];
             }
 
-            Sprite rankSprite;
-            switch (res.GetRank())
+            string rankKey = res.GetRank();
+            if (!_rankSprites.TryGetValue(rankKey, out Sprite rankSprite) || rankSprite == null)
             {
-                case "S": rankSprite = _rankSSprite; break;
-                case "A": rankSprite = _rankASprite; break;
-                case "B": rankSprite = _rankBSprite; break;
-                default: rankSprite = _rankCSprite; break;
+                _rankSprites.TryGetValue("C-", out rankSprite);
             }
             if (_resultRankImage != null)
             {
                 _resultRankImage.sprite = rankSprite;
                 _resultRankImage.enabled = rankSprite != null;
+                if (rankSprite != null)
+                {
+                    float aspect = rankSprite.rect.width / Mathf.Max(1f, rankSprite.rect.height);
+                    _resultRankImage.rectTransform.sizeDelta = aspect >= 1.15f
+                        ? new Vector2(150f, 92f)
+                        : new Vector2(118f, 114f);
+                }
             }
 
             if (_resultRateText != null) _resultRateText.text = $"{res.AchievementPercent:0.000}%";
@@ -1856,6 +1855,30 @@ namespace DoubleMouse
             rect.anchorMax = Vector2.one;
             rect.offsetMin = Vector2.zero;
             rect.offsetMax = Vector2.zero;
+        }
+
+        private void LoadRankSprites()
+        {
+            _rankSprites.Clear();
+            var map = new (string key, string path)[]
+            {
+                ("X", "UI/Rank_X"),
+                ("S+", "UI/Rank_SPlus"),
+                ("S", "UI/Rank_S"),
+                ("A+", "UI/Rank_APlus"),
+                ("A", "UI/Rank_A"),
+                ("A-", "UI/Rank_AMinus"),
+                ("B+", "UI/Rank_BPlus"),
+                ("B", "UI/Rank_B"),
+                ("B-", "UI/Rank_BMinus"),
+                ("C+", "UI/Rank_CPlus"),
+                ("C", "UI/Rank_C"),
+                ("C-", "UI/Rank_CMinus"),
+            };
+            for (int i = 0; i < map.Length; i++)
+            {
+                _rankSprites[map[i].key] = LoadSpriteFromResources(map[i].path);
+            }
         }
 
         private static Sprite LoadSpriteFromResources(string resourcePath)

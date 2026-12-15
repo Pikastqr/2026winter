@@ -232,10 +232,18 @@ namespace DoubleMouse
 
         public string GetRank()
         {
-            if (AchievementPercent <= 60f) return "C";
-            if (AchievementPercent <= 80f) return "B";
-            if (AchievementPercent <= 95f) return "A";
-            return "S";
+            if (Score >= 100000 || AchievementPercent >= 99.9995f) return "X";
+            if (AchievementPercent >= 98f) return "S+";
+            if (AchievementPercent >= 95f) return "S";
+            if (AchievementPercent >= 90f) return "A+";
+            if (AchievementPercent >= 85f) return "A";
+            if (AchievementPercent >= 80f) return "A-";
+            if (AchievementPercent >= 75f) return "B+";
+            if (AchievementPercent >= 70f) return "B";
+            if (AchievementPercent >= 65f) return "B-";
+            if (AchievementPercent >= 60f) return "C+";
+            if (AchievementPercent >= 50f) return "C";
+            return "C-";
         }
     }
 
