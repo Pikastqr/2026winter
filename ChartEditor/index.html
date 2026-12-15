@@ -1976,10 +1976,41 @@
         })
         .sort((a, b) => a.beat - b.beat || (a.order || 0) - (b.order || 0));
 
-      for (const n of onionList) {
-        const dist = Math.abs(currentBeat - n.beat);
+      const getOnionAlpha = (beat) => {
+        const dist = Math.abs(currentBeat - beat);
         const norm = Math.max(0, Math.min(1, 1 - dist / Math.max(0.1, onionBeats)));
-        const alpha = 0.11 + norm * 0.32;
+        return 0.11 + norm * 0.32;
+      };
+
+      // Faint simultaneous white guide lines for onion-skin notes
+      ctx.save();
+      ctx.lineWidth = 6;
+      for (let i = 0; i < onionList.length; i++) {
+        const a = onionList[i];
+        const alpha = getOnionAlpha(a.beat);
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 0.78).toFixed(3)})`;
+        for (let j = i + 1; j < onionList.length; j++) {
+          const b = onionList[j];
+          if (Math.abs(a.beat - b.beat) <= 1e-3 && a.hand !== b.hand) {
+            const pA = gridToCanvas(a.gx, a.gy);
+            const pB = gridToCanvas(b.gx, b.gy);
+            ctx.beginPath(); ctx.moveTo(pA.cx, pA.cy); ctx.lineTo(pB.cx, pB.cy); ctx.stroke();
+          }
+        }
+        if (a.type === 0 || a.type === 1) {
+          for (const grp of longGroups.values()) {
+            if (grp.length >= 2 && grp[0].hand !== a.hand && a.beat > grp[0].beat + 1e-3 && a.beat <= grp[grp.length - 1].beat + 1e-3) {
+              const pA = gridToCanvas(a.gx, a.gy);
+              const pt = sampleLongGroupByBeat(grp, a.beat);
+              ctx.beginPath(); ctx.moveTo(pA.cx, pA.cy); ctx.lineTo(pt.cx, pt.cy); ctx.stroke();
+            }
+          }
+        }
+      }
+      ctx.restore();
+
+      for (const n of onionList) {
+        const alpha = getOnionAlpha(n.beat);
         const p = gridToCanvas(n.gx, n.gy);
         drawUnityNoteHead(n, p.cx, p.cy, alpha, true);
         if (n.beat > currentBeat) {
