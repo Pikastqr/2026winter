@@ -9,6 +9,16 @@
       "duration": 105.509,
       "jacketColorA": "#5AB2FF",
       "jacketColorB": "#1CF200"
+    },
+    {
+      "id": "atlasMusic",
+      "title": "atlasMusic",
+      "audioFile": "atlasMusic.wav",
+      "bpm": 110.0,
+      "beatOffset": 0.0,
+      "duration": 98.182,
+      "jacketColorA": "#00325D",
+      "jacketColorB": "#FF8CE2"
     }
   ]
 }
