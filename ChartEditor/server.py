@@ -12,6 +12,7 @@ ROOT_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = ROOT_DIR.parent
 CHARTS_DIR = PROJECT_DIR / "Assets" / "Resources" / "Charts"
 AUDIO_DIR = PROJECT_DIR / "Assets" / "Resources" / "Audio"
+SFX_DIR = PROJECT_DIR / "Assets" / "Resources" / "SFX"
 SONGS_FILE = CHARTS_DIR / "songs.json"
 PORT = 8765
 
@@ -123,6 +124,11 @@ class EditorHandler(http.server.SimpleHTTPRequestHandler):
         if clean_path.startswith("/audio/"):
             fname = os.path.basename(clean_path[len("/audio/"):])
             self._serve_audio(AUDIO_DIR / fname)
+            return
+
+        if clean_path.startswith("/sfx/"):
+            fname = os.path.basename(clean_path[len("/sfx/"):])
+            self._serve_audio(SFX_DIR / fname)
             return
 
         super().do_GET()

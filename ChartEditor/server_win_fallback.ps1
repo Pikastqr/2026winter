@@ -3,6 +3,7 @@ $RootDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $ProjectDir = Split-Path -Parent $RootDir
 $ChartsDir = Join-Path $ProjectDir "Assets\Resources\Charts"
 $AudioDir = Join-Path $ProjectDir "Assets\Resources\Audio"
+$SfxDir = Join-Path $ProjectDir "Assets\Resources\SFX"
 $SongsFile = Join-Path $ChartsDir "songs.json"
 
 New-Item -ItemType Directory -Force -Path $ChartsDir | Out-Null
@@ -139,9 +140,10 @@ try {
                     Send-HttpResponse $Stream 200 "OK" "application/json; charset=utf-8" $Resp
                 }
             }
-            elseif ($Method -eq "GET" -and $CleanPath.StartsWith("/audio/")) {
-                $Name = [System.IO.Path]::GetFileName($CleanPath.Substring(7))
-                $AudioPath = Join-Path $AudioDir $Name
+            elseif ($Method -eq "GET" -and ($CleanPath.StartsWith("/audio/") -or $CleanPath.StartsWith("/sfx/"))) {
+                $IsSfx = $CleanPath.StartsWith("/sfx/")
+                $Name = [System.IO.Path]::GetFileName($CleanPath.Substring($(if ($IsSfx) { 5 } else { 7 })))
+                $AudioPath = Join-Path $(if ($IsSfx) { $SfxDir } else { $AudioDir }) $Name
                 if (-not (Test-Path $AudioPath)) {
                     Send-HttpResponse $Stream 404 "Not Found" "text/plain" ([System.Text.Encoding]::UTF8.GetBytes("Not Found"))
                 } else {

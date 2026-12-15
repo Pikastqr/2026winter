@@ -26,13 +26,15 @@ namespace DoubleMouse.Editor
 
         private void OnPreprocessAudio()
         {
-            if (!assetPath.StartsWith("Assets/Resources/Audio/"))
+            bool isSongAudio = assetPath.StartsWith("Assets/Resources/Audio/");
+            bool isSfx = assetPath.StartsWith("Assets/Resources/SFX/");
+            if (!isSongAudio && !isSfx)
             {
                 return;
             }
 
             var importer = (AudioImporter)assetImporter;
-            importer.loadInBackground = true;
+            importer.loadInBackground = isSongAudio;
             var settings = importer.defaultSampleSettings;
             settings.preloadAudioData = true;
             importer.defaultSampleSettings = settings;

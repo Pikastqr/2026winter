@@ -130,6 +130,11 @@ namespace DoubleMouse
         private readonly AudioClip _popClip;
         private readonly AudioClip _critClip;
         private readonly AudioClip _finishClip;
+        private readonly AudioClip _hitSfxClip;
+        private readonly AudioSource[] _hitSfxPool = new AudioSource[3];
+        private int _hitSfxVoiceIdx;
+        private float _lastHitSfxTime = -10f;
+        private const float HitSfxMinInterval = 0.020f;
 
         private readonly Sprite _crosshairSprite;
         private readonly Sprite _thickRingSprite;
@@ -254,6 +259,17 @@ namespace DoubleMouse
             _cornerTriangleSprite = ProceduralSprites.CreateCornerTriangleSprite(256);
             _capsuleSprite = ProceduralSprites.CreateCapsuleSprite(256);
             _critClip = ProceduralSprites.CreateCritSound();
+            _hitSfxClip = Resources.Load<AudioClip>("SFX/TapSfx") ?? popClip;
+
+            for (int i = 0; i < _hitSfxPool.Length; i++)
+            {
+                var voice = sfxSource.gameObject.AddComponent<AudioSource>();
+                voice.playOnAwake = false;
+                voice.loop = false;
+                voice.pitch = 1.0f;
+                voice.volume = 0.78f;
+                _hitSfxPool[i] = voice;
+            }
 
             _judgePerfectSprite = LoadSpriteFromResources("UI/Judge_Perfect");
             _judgeGreatSprite = LoadSpriteFromResources("UI/Judge_Great");
@@ -1544,6 +1560,23 @@ namespace DoubleMouse
             return _tmpPathPoints[_tmpPathPoints.Count - 1];
         }
 
+        private void PlayHitSfx()
+        {
+            if (_hitSfxClip == null) return;
+            float now = Time.unscaledTime;
+            if (now - _lastHitSfxTime < HitSfxMinInterval) return;
+            _lastHitSfxTime = now;
+
+            var src = _hitSfxPool[_hitSfxVoiceIdx];
+            _hitSfxVoiceIdx = (_hitSfxVoiceIdx + 1) % _hitSfxPool.Length;
+            if (src == null) return;
+            src.Stop();
+            src.clip = _hitSfxClip;
+            src.pitch = 1.0f;
+            src.volume = 0.78f;
+            src.Play();
+        }
+
         private void RegisterJudge(Vector2 pos, Sprite judgeSprite, int scoreMilliDelta, ref int counter, bool playCritSfx)
         {
             counter++;
@@ -1555,13 +1588,7 @@ namespace DoubleMouse
             _score = GetCurrentScoreMilli();
 
             SpawnJudgeImage(pos + new Vector2(0f, 44f), judgeSprite);
-
-            var clip = playCritSfx && _critClip != null ? _critClip : _popClip;
-            if (clip != null)
-            {
-                _sfxSource.pitch = playCritSfx ? 1.0f : UnityEngine.Random.Range(0.96f, 1.12f);
-                _sfxSource.PlayOneShot(clip);
-            }
+            PlayHitSfx();
         }
 
         private int GetCurrentScoreMilli()

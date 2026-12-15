@@ -823,16 +823,43 @@
   const previewSpeedLbl = document.getElementById("previewSpeedLbl");
   const rangeInfoText = document.getElementById("rangeInfoText");
 
-  // Web Audio synthesized SFX (identical waveform equations to Unity ProceduralSprites.cs!)
+  // Web Audio hit SFX (TapSfx.wav loaded from Unity Resources/SFX, with compressor & voice cap)
   let audioCtx = null;
   let popBuffer = null;
-  let critBuffer = null;
+  let tapSfxBuffer = null;
+  let tapSfxLoading = false;
+  let sfxGain = null;
+  let sfxCompressor = null;
+  const activeSfxVoices = [];
+  let lastHitSfxTime = -10;
+
+  function loadTapSfxBuffer() {
+    if (!audioCtx || tapSfxBuffer || tapSfxLoading) return;
+    tapSfxLoading = true;
+    fetch("/sfx/TapSfx.wav")
+      .then(res => (res.ok ? res.arrayBuffer() : Promise.reject(new Error("HTTP " + res.status))))
+      .then(buf => audioCtx.decodeAudioData(buf))
+      .then(decoded => { tapSfxBuffer = decoded; })
+      .catch(() => { tapSfxLoading = false; });
+  }
 
   function ensureWebAudio() {
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       audioCtx = new AC();
+      sfxCompressor = audioCtx.createDynamicsCompressor();
+      sfxCompressor.threshold.value = -8;
+      sfxCompressor.knee.value = 12;
+      sfxCompressor.ratio.value = 6;
+      sfxCompressor.attack.value = 0.002;
+      sfxCompressor.release.value = 0.08;
+      sfxCompressor.connect(audioCtx.destination);
+
+      sfxGain = audioCtx.createGain();
+      sfxGain.gain.value = 0.78;
+      sfxGain.connect(sfxCompressor);
+
       popBuffer = buildSynthBuffer(0.12, (i, samples, sr, state) => {
         const norm = i / samples;
         const freq = 560 + (1180 - 560) * norm;
@@ -840,15 +867,7 @@
         const env = Math.sin(Math.min(1, norm * 8) * Math.PI * 0.5) * Math.pow(1 - norm, 1.8);
         return (Math.sin(state.p1) * 0.7 + Math.sin(state.p1 * 2) * 0.25) * env * 0.35;
       });
-      critBuffer = buildSynthBuffer(0.16, (i, samples, sr, state) => {
-        const norm = i / samples;
-        const f1 = 980 + (1760 - 980) * Math.min(1, norm * 2);
-        const f2 = f1 * 1.5;
-        state.p1 += (2 * Math.PI * f1) / sr;
-        state.p2 += (2 * Math.PI * f2) / sr;
-        const env = Math.sin(Math.min(1, norm * 10) * Math.PI * 0.5) * Math.pow(1 - norm, 1.5);
-        return (Math.sin(state.p1) * 0.6 + Math.sin(state.p2) * 0.4) * env * 0.34;
-      });
+      loadTapSfxBuffer();
     }
     if (audioCtx && audioCtx.state === "suspended") {
       audioCtx.resume();
@@ -867,14 +886,42 @@
     return buf;
   }
 
-  function playHitSfx(isCrit) {
+  function playHitSfx() {
     if (!sfxEnabled) return;
     ensureWebAudio();
     if (!audioCtx) return;
+    loadTapSfxBuffer();
+    const buf = tapSfxBuffer || popBuffer;
+    if (!buf) return;
+
+    const now = audioCtx.currentTime;
+    if (now - lastHitSfxTime < 0.020) return;
+    lastHitSfxTime = now;
+
+    while (activeSfxVoices.length >= 3) {
+      const old = activeSfxVoices.shift();
+      try {
+        old.gain.gain.setValueAtTime(old.gain.gain.value, now);
+        old.gain.gain.linearRampToValueAtTime(0, now + 0.008);
+        old.src.stop(now + 0.010);
+      } catch {}
+    }
+
+    const vGain = audioCtx.createGain();
+    vGain.gain.value = 1.0;
     const src = audioCtx.createBufferSource();
-    src.buffer = isCrit ? critBuffer : popBuffer;
-    src.connect(audioCtx.destination);
-    src.start();
+    src.buffer = buf;
+    src.playbackRate.value = 1.0;
+    src.connect(vGain);
+    vGain.connect(sfxGain || audioCtx.destination);
+
+    const entry = { src, gain: vGain };
+    activeSfxVoices.push(entry);
+    src.onended = () => {
+      const idx = activeSfxVoices.indexOf(entry);
+      if (idx >= 0) activeSfxVoices.splice(idx, 1);
+    };
+    src.start(now);
   }
 
   audio.addEventListener("loadedmetadata", () => {

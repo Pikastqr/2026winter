@@ -250,6 +250,7 @@ namespace DoubleMouse.EditorTools
             string editorDir = Path.Combine(s_projectRoot, "ChartEditor");
             string chartsDir = Path.Combine(s_projectRoot, "Assets", "Resources", "Charts");
             string audioDir = Path.Combine(s_projectRoot, "Assets", "Resources", "Audio");
+            string sfxDir = Path.Combine(s_projectRoot, "Assets", "Resources", "SFX");
             string songsFile = Path.Combine(chartsDir, "songs.json");
 
             var uri = new Uri("http://127.0.0.1:8765" + rawTarget);
@@ -373,6 +374,14 @@ namespace DoubleMouse.EditorTools
                 string name = Path.GetFileName(cleanPath.Substring("/audio/".Length));
                 string audioPath = Path.Combine(audioDir, name);
                 ServeAudioFile(stream, audioPath, headers);
+                return;
+            }
+
+            if (method == "GET" && cleanPath.StartsWith("/sfx/", StringComparison.Ordinal))
+            {
+                string name = Path.GetFileName(cleanPath.Substring("/sfx/".Length));
+                string sfxPath = Path.Combine(sfxDir, name);
+                ServeAudioFile(stream, sfxPath, headers);
                 return;
             }
 
