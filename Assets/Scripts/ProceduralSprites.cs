@@ -1162,6 +1162,34 @@ namespace DoubleMouse
             return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
         }
 
+        public static Sprite CreateAllSidesEdgeGlowSprite(int width = 480, int height = 270, float edgeFracX = 208f / 1860f, float edgeFracY = 208f / 1020f)
+        {
+            var tex = NewTexture(width, height);
+            var pixels = new Color32[width * height];
+            float invEdgeX = 1f / Mathf.Max(1e-4f, edgeFracX);
+            float invEdgeY = 1f / Mathf.Max(1e-4f, edgeFracY);
+
+            for (int y = 0; y < height; y++)
+            {
+                float fy = (y + 0.5f) / height;
+                float uy = Mathf.Clamp01(Mathf.Min(fy, 1f - fy) * invEdgeY);
+                float gy = Mathf.Pow(1f - uy, 1.7f);
+
+                for (int x = 0; x < width; x++)
+                {
+                    float fx = (x + 0.5f) / width;
+                    float ux = Mathf.Clamp01(Mathf.Min(fx, 1f - fx) * invEdgeX);
+                    float gx = Mathf.Pow(1f - ux, 1.7f);
+                    float g = 1f - (1f - gx) * (1f - gy);
+                    pixels[y * width + x] = new Color32(255, 255, 255, AlphaToByte(g));
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         private static Texture2D NewTexture(int width, int height)
         {
             return new Texture2D(width, height, TextureFormat.RGBA32, false)

@@ -154,7 +154,7 @@ namespace DoubleMouse
         private static readonly Color BorderGradPink = new Color32(255, 0, 255, 255);
         private const float BorderGradSpan = 2400f;
         private const float EdgeGlowDuration = 0.28f;
-        private const float EdgeGlowPeakAlpha = 0.36f;
+        private const float EdgeGlowPeakAlpha = 0.18f;
         private const float EdgeGlowWidth = 208f;
 
         private const float PerfectWindow = 0.095f;
@@ -206,8 +206,7 @@ namespace DoubleMouse
         private readonly Sprite _judgeGreatSprite;
         private readonly Sprite _judgeGoodSprite;
         private readonly Sprite _judgeMissSprite;
-        private readonly Sprite _edgeGlowLeftSprite;
-        private readonly Sprite _edgeGlowRightSprite;
+        private readonly Sprite _edgeGlowSprite;
         private readonly Sprite[] _countdownSprites = new Sprite[4];
 
         private RectTransform _longOuterLayer;
@@ -234,10 +233,8 @@ namespace DoubleMouse
         private Image _countdownDimOverlay;
         private Image _countdownImage;
         private RectTransform _countdownImageRect;
-        private Image _leftEdgeGlowImg;
-        private Image _rightEdgeGlowImg;
-        private QuadGradientEffect _leftEdgeGlowGrad;
-        private QuadGradientEffect _rightEdgeGlowGrad;
+        private Image _edgeGlowImg;
+        private QuadGradientEffect _edgeGlowGrad;
         private float _edgeGlowTimer;
         private float _edgeGlowStrength;
 
@@ -346,8 +343,7 @@ namespace DoubleMouse
             _judgeGreatSprite = LoadSpriteFromResources("UI/Judge_Great");
             _judgeGoodSprite = LoadSpriteFromResources("UI/Judge_Good");
             _judgeMissSprite = LoadSpriteFromResources("UI/Judge_Miss");
-            _edgeGlowLeftSprite = ProceduralSprites.CreateEdgeGlowSprite(128, 4, true);
-            _edgeGlowRightSprite = ProceduralSprites.CreateEdgeGlowSprite(128, 4, false);
+            _edgeGlowSprite = ProceduralSprites.CreateAllSidesEdgeGlowSprite(480, 270, EdgeGlowWidth / 1860f, EdgeGlowWidth / 1020f);
             _countdownSprites[0] = LoadSpriteFromResources("UI/Countdown_3");
             _countdownSprites[1] = LoadSpriteFromResources("UI/Countdown_2");
             _countdownSprites[2] = LoadSpriteFromResources("UI/Countdown_1");
@@ -370,25 +366,12 @@ namespace DoubleMouse
             StretchFull(bg.rectTransform);
             bg.raycastTarget = false;
 
-            _leftEdgeGlowImg = CreateImage("LeftEdgeGlow", _panel.transform, _edgeGlowLeftSprite, new Color(1f, 1f, 1f, 0f));
-            _leftEdgeGlowImg.raycastTarget = false;
-            var leftGlowRect = _leftEdgeGlowImg.rectTransform;
-            leftGlowRect.anchorMin = new Vector2(0f, 0f);
-            leftGlowRect.anchorMax = new Vector2(0f, 1f);
-            leftGlowRect.pivot = new Vector2(0f, 0.5f);
-            leftGlowRect.offsetMin = new Vector2(30f, 30f);
-            leftGlowRect.offsetMax = new Vector2(30f + EdgeGlowWidth, -30f);
-            _leftEdgeGlowGrad = _leftEdgeGlowImg.gameObject.AddComponent<QuadGradientEffect>();
-
-            _rightEdgeGlowImg = CreateImage("RightEdgeGlow", _panel.transform, _edgeGlowRightSprite, new Color(1f, 1f, 1f, 0f));
-            _rightEdgeGlowImg.raycastTarget = false;
-            var rightGlowRect = _rightEdgeGlowImg.rectTransform;
-            rightGlowRect.anchorMin = new Vector2(1f, 0f);
-            rightGlowRect.anchorMax = new Vector2(1f, 1f);
-            rightGlowRect.pivot = new Vector2(1f, 0.5f);
-            rightGlowRect.offsetMin = new Vector2(-30f - EdgeGlowWidth, 30f);
-            rightGlowRect.offsetMax = new Vector2(-30f, -30f);
-            _rightEdgeGlowGrad = _rightEdgeGlowImg.gameObject.AddComponent<QuadGradientEffect>();
+            _edgeGlowImg = CreateImage("EdgeGlow", _panel.transform, _edgeGlowSprite, new Color(1f, 1f, 1f, 0f));
+            _edgeGlowImg.raycastTarget = false;
+            StretchFull(_edgeGlowImg.rectTransform);
+            _edgeGlowImg.rectTransform.offsetMin = new Vector2(30f, 30f);
+            _edgeGlowImg.rectTransform.offsetMax = new Vector2(-30f, -30f);
+            _edgeGlowGrad = _edgeGlowImg.gameObject.AddComponent<QuadGradientEffect>();
 
             _longOuterLayer = CreateLayer("LongOuterLayer", _panel.transform);
             _longInnerLayer = CreateLayer("LongInnerLayer", _panel.transform);
@@ -1747,34 +1730,22 @@ namespace DoubleMouse
 
         private void ApplyEdgeGlowVisual()
         {
-            if (_leftEdgeGlowImg == null || _rightEdgeGlowImg == null) return;
+            if (_edgeGlowImg == null) return;
             if (_edgeGlowTimer <= 0f)
             {
-                _leftEdgeGlowImg.color = new Color(1f, 1f, 1f, 0f);
-                _rightEdgeGlowImg.color = new Color(1f, 1f, 1f, 0f);
+                _edgeGlowImg.color = new Color(1f, 1f, 1f, 0f);
                 return;
             }
 
             float norm = Mathf.Clamp01(_edgeGlowTimer / EdgeGlowDuration);
             float alpha = EdgeGlowPeakAlpha * _edgeGlowStrength * Mathf.Pow(norm, 1.5f);
-            var tint = new Color(1f, 1f, 1f, alpha);
-            _leftEdgeGlowImg.color = tint;
-            _rightEdgeGlowImg.color = tint;
+            _edgeGlowImg.color = new Color(1f, 1f, 1f, alpha);
 
-            if (_leftEdgeGlowGrad != null)
+            if (_edgeGlowGrad != null)
             {
-                _leftEdgeGlowGrad.SetCorners(
+                _edgeGlowGrad.SetCorners(
                     SampleBorderGradientColor(-930f, -510f, _borderGradAngle),
                     SampleBorderGradientColor(-930f, 510f, _borderGradAngle),
-                    SampleBorderGradientColor(-930f + EdgeGlowWidth, 510f, _borderGradAngle),
-                    SampleBorderGradientColor(-930f + EdgeGlowWidth, -510f, _borderGradAngle)
-                );
-            }
-            if (_rightEdgeGlowGrad != null)
-            {
-                _rightEdgeGlowGrad.SetCorners(
-                    SampleBorderGradientColor(930f - EdgeGlowWidth, -510f, _borderGradAngle),
-                    SampleBorderGradientColor(930f - EdgeGlowWidth, 510f, _borderGradAngle),
                     SampleBorderGradientColor(930f, 510f, _borderGradAngle),
                     SampleBorderGradientColor(930f, -510f, _borderGradAngle)
                 );
