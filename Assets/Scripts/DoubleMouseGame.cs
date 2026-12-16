@@ -315,7 +315,7 @@ namespace DoubleMouse
             _solidTriSprite = ProceduralSprites.CreateTriangleSprite(192);
             _roundedTriSprite = ProceduralSprites.CreateRoundedTriangleSprite(320, 0.06f);
             _bottomRoundedRectSprite = ProceduralSprites.CreateBottomRoundedRectSprite(880, 380, 52f);
-            _octagramFrameSprite = ProceduralSprites.CreateOctagramFrameSprite(1024);
+            _octagramFrameSprite = ProceduralSprites.CreateDiamondSprite(1024);
             _diamondSprite = ProceduralSprites.CreateDiamondSprite(512);
             _hexButtonSprite = ProceduralSprites.CreateBorderedHexagonSprite(1000, 640, 28f);
             _softResultBgSprite = ProceduralSprites.CreateSoftResultBgSprite(960, 540);
@@ -905,14 +905,14 @@ namespace DoubleMouse
             // Center Song Carousel: [PrevJacket] [CenterJacket] [NextJacket] inside CarouselLayer, with arrows above
             var carouselLayer = CreatePanel("CarouselLayer", _songSelectPanel.transform);
 
-            _outgoingJacketRoot = BuildJacketDisplay("OutgoingSongJacket", carouselLayer.transform, new Vector2(0f, CarouselY), 500f, 408f, out _outgoingStarFrame, out _outgoingJacketArt);
+            _outgoingJacketRoot = BuildJacketDisplay("OutgoingSongJacket", carouselLayer.transform, new Vector2(0f, CarouselY), 454f, 408f, out _outgoingStarFrame, out _outgoingJacketArt);
             _outgoingStarFrame.raycastTarget = false;
             _outgoingJacketGroup = _outgoingJacketRoot.gameObject.AddComponent<CanvasGroup>();
             _outgoingJacketGroup.blocksRaycasts = false;
             _outgoingJacketGroup.interactable = false;
             _outgoingJacketRoot.gameObject.SetActive(false);
 
-            _leftJacketRoot = BuildJacketDisplay("PrevSongJacket", carouselLayer.transform, new Vector2(-CarouselSideX, CarouselY), 500f, 408f, out _leftStarFrame, out _leftJacketArt);
+            _leftJacketRoot = BuildJacketDisplay("PrevSongJacket", carouselLayer.transform, new Vector2(-CarouselSideX, CarouselY), 454f, 408f, out _leftStarFrame, out _leftJacketArt);
             _leftJacketRoot.localScale = Vector3.one * CarouselSideScale;
             _leftJacketGroup = _leftJacketRoot.gameObject.AddComponent<CanvasGroup>();
             EnableAlphaHitTest(_leftStarFrame);
@@ -920,7 +920,7 @@ namespace DoubleMouse
             leftCardBtn.targetGraphic = _leftStarFrame;
             leftCardBtn.onClick.AddListener(() => CycleSong(-1));
 
-            _rightJacketRoot = BuildJacketDisplay("NextSongJacket", carouselLayer.transform, new Vector2(CarouselSideX, CarouselY), 500f, 408f, out _rightStarFrame, out _rightJacketArt);
+            _rightJacketRoot = BuildJacketDisplay("NextSongJacket", carouselLayer.transform, new Vector2(CarouselSideX, CarouselY), 454f, 408f, out _rightStarFrame, out _rightJacketArt);
             _rightJacketRoot.localScale = Vector3.one * CarouselSideScale;
             _rightJacketGroup = _rightJacketRoot.gameObject.AddComponent<CanvasGroup>();
             EnableAlphaHitTest(_rightStarFrame);
@@ -928,7 +928,7 @@ namespace DoubleMouse
             rightCardBtn.targetGraphic = _rightStarFrame;
             rightCardBtn.onClick.AddListener(() => CycleSong(1));
 
-            _centerJacketRoot = BuildJacketDisplay("CenterSongJacket", carouselLayer.transform, new Vector2(0f, CarouselY), 500f, 408f, out _centerStarFrame, out _centerJacketArt);
+            _centerJacketRoot = BuildJacketDisplay("CenterSongJacket", carouselLayer.transform, new Vector2(0f, CarouselY), 454f, 408f, out _centerStarFrame, out _centerJacketArt);
             _centerJacketGroup = _centerJacketRoot.gameObject.AddComponent<CanvasGroup>();
 
             var songPrevArrow = CreateIconButton(
@@ -1046,10 +1046,9 @@ namespace DoubleMouse
 
             if (_outgoingJacketRoot != null && _outgoingJacketArt != null && _outgoingStarFrame != null)
             {
-                Color accent = RhythmDifficultyInfo.GetAccentColor(_selectedDifficulty);
                 _outgoingJacketArt.sprite = GetOrBuildJacketSprite(exitingSong);
                 _outgoingJacketArt.color = new Color(0.88f, 0.88f, 0.88f, 0.92f);
-                _outgoingStarFrame.color = new Color(accent.r * 0.85f, accent.g * 0.85f, accent.b * 0.85f, 0.88f);
+                _outgoingStarFrame.color = new Color(0.88f, 0.88f, 0.88f, 0.92f);
                 _outgoingJacketRoot.gameObject.SetActive(true);
             }
 
@@ -1074,7 +1073,6 @@ namespace DoubleMouse
 
         private void RefreshSongSelectVisuals(bool instantBg)
         {
-            Color accent = RhythmDifficultyInfo.GetAccentColor(_selectedDifficulty);
             Color darkPanel = RhythmDifficultyInfo.GetSelectDarkPanelColor(_selectedDifficulty);
             Color outlineCol = RhythmDifficultyInfo.GetInnerBadgeColor(_selectedDifficulty);
 
@@ -1095,10 +1093,10 @@ namespace DoubleMouse
             if (_diffPrevBtn != null) _diffPrevBtn.interactable = _selectedDifficulty > RhythmDifficulty.Stardust;
             if (_diffNextBtn != null) _diffNextBtn.interactable = _selectedDifficulty < RhythmDifficulty.Nova;
 
-            if (_centerStarFrame != null) _centerStarFrame.color = accent;
-            Color sideStarCol = new Color(accent.r * 0.85f, accent.g * 0.85f, accent.b * 0.85f, 0.88f);
-            if (_leftStarFrame != null) _leftStarFrame.color = sideStarCol;
-            if (_rightStarFrame != null) _rightStarFrame.color = sideStarCol;
+            if (_centerStarFrame != null) _centerStarFrame.color = Color.white;
+            Color sideFrameCol = new Color(0.88f, 0.88f, 0.88f, 0.92f);
+            if (_leftStarFrame != null) _leftStarFrame.color = sideFrameCol;
+            if (_rightStarFrame != null) _rightStarFrame.color = sideFrameCol;
 
             if (_songs != null && _songs.Count > 0)
             {
@@ -1744,7 +1742,7 @@ namespace DoubleMouse
                 "ResultJacket",
                 _resultPanel.transform,
                 new Vector2(-522f, 9f),
-                660f,
+                599f,
                 538f,
                 out _resultJacketStarFrame,
                 out _resultJacketArt
@@ -1890,7 +1888,7 @@ namespace DoubleMouse
 
             if (_resultJacketStarFrame != null)
             {
-                _resultJacketStarFrame.color = RhythmDifficultyInfo.GetAccentColor(res.Difficulty);
+                _resultJacketStarFrame.color = Color.white;
             }
             if (_resultJacketArt != null)
             {
@@ -1966,7 +1964,7 @@ namespace DoubleMouse
             _loadingDiffBadge.preserveAspect = true;
             _loadingDiffBadge.raycastTarget = false;
 
-            BuildJacketDisplay("LoadingJacket", _transitionRightRect, new Vector2(680f, -250f), 500f, 408f, out _loadingStarFrame, out _loadingJacketArt);
+            BuildJacketDisplay("LoadingJacket", _transitionRightRect, new Vector2(680f, -250f), 454f, 408f, out _loadingStarFrame, out _loadingJacketArt);
         }
 
         private void StartPlayTransition()
@@ -1984,7 +1982,7 @@ namespace DoubleMouse
             if (_transitionLeftImg != null) _transitionLeftImg.color = RhythmDifficultyInfo.GetLoadingTopLeftColor(difficulty);
             if (_transitionRightImg != null) _transitionRightImg.color = RhythmDifficultyInfo.GetLoadingBottomRightColor(difficulty);
             if (_loadingDiffBadge != null) _loadingDiffBadge.sprite = _diffEmblemSprites[diffIdx];
-            if (_loadingStarFrame != null) _loadingStarFrame.color = RhythmDifficultyInfo.GetAccentColor(difficulty);
+            if (_loadingStarFrame != null) _loadingStarFrame.color = Color.white;
             if (_loadingJacketArt != null) _loadingJacketArt.sprite = GetOrBuildJacketSprite(song);
 
             if (_transitionLeftRect != null) _transitionLeftRect.anchoredPosition = new Vector2(-RefWidth, 0f);
