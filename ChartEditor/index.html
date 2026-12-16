@@ -472,10 +472,10 @@
     <div class="group">
       <span class="lbl">単位拍</span>
       <select id="unitSelect">
-        <option value="1">1拍</option>
+        <option value="1" selected>1拍</option>
         <option value="2">1/2拍</option>
         <option value="3">1/3拍</option>
-        <option value="4" selected>1/4拍</option>
+        <option value="4">1/4拍</option>
         <option value="6">1/6拍</option>
         <option value="8">1/8拍</option>
         <option value="16">1/16拍</option>
@@ -483,10 +483,10 @@
 
       <span class="lbl">ホイール</span>
       <select id="wheelSelect">
-        <option value="1">1拍</option>
+        <option value="1" selected>1拍</option>
         <option value="2">1/2拍</option>
         <option value="3">1/3拍</option>
-        <option value="4" selected>1/4拍</option>
+        <option value="4">1/4拍</option>
         <option value="6">1/6拍</option>
         <option value="8">1/8拍</option>
         <option value="16">1/16拍</option>
@@ -495,7 +495,7 @@
       <span class="lbl" title="薄く表示する透明ノーツ（オニオンスキン）の拍数">透明拍</span>
       <div class="stepper" title="見える透明ノーツの拍数 (0〜16拍)">
         <button type="button" id="onionDecBtn">−</button>
-        <input type="number" id="onionBeatsInput" min="0" max="16" step="0.25" value="1" aria-label="透明ノーツの拍数" />
+        <input type="number" id="onionBeatsInput" min="0" max="16" step="0.25" value="8" aria-label="透明ノーツの拍数" />
         <button type="button" id="onionIncBtn">＋</button>
       </div>
       <label class="chk-lbl" title="少し先の拍のノーツも薄く表示する">
@@ -743,9 +743,9 @@
 
   // Editor State
   let currentBeat = 0.0;
-  let unitDiv = 4;
-  let wheelDiv = 4;
-  let onionBeats = 1.0;
+  let unitDiv = 1;
+  let wheelDiv = 1;
+  let onionBeats = 8.0;
   let showFutureOnion = false;
   let previewSpeedMult = 1.0;
   let sfxEnabled = true;
@@ -1047,35 +1047,6 @@
         }
         if (orphansToDrop.size > 0) {
           notes = notes.filter(n => !orphansToDrop.has(n));
-        }
-
-        const hasExistingMid = notes.some(
-          n => n.longId === longId && n.type === 3 && n.beat > startNode.beat + 1e-4 && n.beat < currentBeat - 1e-4
-        );
-        if (!hasExistingMid) {
-          const spanBeats = Math.max(1e-4, currentBeat - startNode.beat);
-          for (let k = 1; ; k++) {
-            const rawB = startNode.beat + k / unitDiv;
-            if (rawB >= currentBeat - 1e-4) break;
-            const qb = quantizeBeat(rawB, unitDiv);
-            if (qb <= startNode.beat + 1e-4 || qb >= currentBeat - 1e-4) continue;
-            const frac = Math.max(0, Math.min(1, (qb - startNode.beat) / spanBeats));
-            const mgx = Math.max(0, Math.min(GRID_COLS - 1, Math.round(startNode.gx + (gx - startNode.gx) * frac)));
-            const mgy = Math.max(0, Math.min(GRID_ROWS - 1, Math.round(startNode.gy + (gy - startNode.gy) * frac)));
-            const mu = gridToUnity(mgx, mgy);
-            notes.push({
-              type: 3,
-              hand: selectedHand,
-              beat: qb,
-              time: beatToSec(qb),
-              endTime: beatToSec(qb),
-              gx: mgx,
-              gy: mgy,
-              x: mu.x, y: mu.y, midX: mu.x, midY: mu.y, endX: mu.x, endY: mu.y,
-              longId,
-              order: nextOrder++
-            });
-          }
         }
       } else {
         longId = activeLongByHand[selectedHand] || nextLongId++;
