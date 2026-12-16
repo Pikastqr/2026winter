@@ -43,10 +43,25 @@ namespace DoubleMouse
             Right
         }
 
+        private enum PreviewState
+        {
+            Stopped,
+            DelayBeforeStart,
+            WaitingForLoad,
+            Playing,
+            FadingOut
+        }
+
         private const float RefWidth = 1920f;
         private const float RefHeight = 1080f;
         private const float TransitionSlideDuration = 0.30f;
         private const float TransitionHoldDuration = 1.0f;
+
+        private const float PreviewMaxVolume = 0.85f;
+        private const float PreviewSwitchSilence = 0.5f;
+        private const float PreviewStopFadeDuration = 0.5f;
+        private const float PreviewLoopFadeIn = 0.35f;
+        private const float PreviewLoopFadeOut = 1.2f;
 
         private const string LeftSensKey = "DM_LeftSens";
         private const string RightSensKey = "DM_RightSens";
@@ -106,8 +121,18 @@ namespace DoubleMouse
 
         private AudioSource _sfxSource;
         private AudioSource _musicSource;
+        private AudioSource _previewMusicSource;
         private AudioClip _popClip;
         private AudioClip _finishClip;
+
+        private PreviewState _previewState = PreviewState.Stopped;
+        private SongMetadata _previewSong;
+        private AudioClip _previewClip;
+        private float _previewStartSec;
+        private float _previewEndSec;
+        private float _previewDelayTimer;
+        private float _previewFadeStartVol;
+        private float _previewFadeTimer;
 
         private RectTransform _canvasRect;
         private RectTransform _viewportRect;
@@ -303,6 +328,10 @@ namespace DoubleMouse
             _sfxSource.playOnAwake = false;
             _musicSource = gameObject.AddComponent<AudioSource>();
             _musicSource.playOnAwake = false;
+            _previewMusicSource = gameObject.AddComponent<AudioSource>();
+            _previewMusicSource.playOnAwake = false;
+            _previewMusicSource.loop = false;
+            _previewMusicSource.volume = 0f;
 
             _popClip = ProceduralSprites.CreatePopSound();
             _finishClip = ProceduralSprites.CreateFinishSound();
@@ -393,6 +422,8 @@ namespace DoubleMouse
             {
                 UpdatePlayTransition();
             }
+
+            UpdateSongSelectPreview();
 
             if (_sharedBorderRoot != null && _sharedBorderRoot.activeSelf && _sharedBorderGradRect != null)
             {
@@ -981,6 +1012,10 @@ namespace DoubleMouse
             PlayClickSfx();
             _carouselPopAnim = 0.88f;
             RefreshSongSelectVisuals(false);
+            if (_screen == ScreenState.SongSelect && _transitionPhase == TransitionPhase.None)
+            {
+                BeginSongPreview(CurrentSong, PreviewSwitchSilence);
+            }
         }
 
         private void RefreshSongSelectVisuals(bool instantBg)
@@ -1755,6 +1790,7 @@ namespace DoubleMouse
         {
             if (_transitionPhase != TransitionPhase.None) return;
 
+            FadeOutSongPreview();
             _transitionTargetScreen = targetScreen;
             int diffIdx = (int)difficulty;
             if (_transitionLeftImg != null) _transitionLeftImg.color = RhythmDifficultyInfo.GetLoadingTopLeftColor(difficulty);
@@ -1814,6 +1850,10 @@ namespace DoubleMouse
                     {
                         _rhythmController?.BeginCountdown();
                     }
+                    else if (_screen == ScreenState.SongSelect)
+                    {
+                        BeginSongPreview(CurrentSong, 0f);
+                    }
                 }
             }
         }
@@ -1848,6 +1888,11 @@ namespace DoubleMouse
                 Cursor.visible = true;
             }
 
+            if (next != ScreenState.SongSelect)
+            {
+                FadeOutSongPreview();
+            }
+
             if (next == ScreenState.Title)
             {
                 _masterBgImage.color = TitleBgColor;
@@ -1859,6 +1904,10 @@ namespace DoubleMouse
             {
                 ReloadSongList();
                 RefreshSongSelectVisuals(true);
+                if (_transitionPhase == TransitionPhase.None)
+                {
+                    BeginSongPreview(CurrentSong, 0f);
+                }
             }
             else if (next == ScreenState.Playing)
             {
@@ -1878,6 +1927,158 @@ namespace DoubleMouse
             {
                 _sfxSource.pitch = 1.08f;
                 _sfxSource.PlayOneShot(_popClip, 0.7f);
+            }
+        }
+
+        private void BeginSongPreview(SongMetadata song, float silenceDelaySec)
+        {
+            if (_previewMusicSource != null)
+            {
+                _previewMusicSource.Stop();
+                _previewMusicSource.volume = 0f;
+            }
+
+            if (song == null)
+            {
+                _previewSong = null;
+                _previewClip = null;
+                _previewState = PreviewState.Stopped;
+                return;
+            }
+
+            _previewSong = song;
+            _previewDelayTimer = Mathf.Max(0f, silenceDelaySec);
+            PreparePreviewClip();
+            if (_previewClip == null)
+            {
+                _previewState = PreviewState.Stopped;
+                return;
+            }
+
+            _previewState = silenceDelaySec > 0f ? PreviewState.DelayBeforeStart : PreviewState.WaitingForLoad;
+        }
+
+        private void PreparePreviewClip()
+        {
+            _previewClip = ChartDatabase.LoadSongAudio(_previewSong);
+            if (_previewClip == null) return;
+
+            if (_previewClip.loadState == AudioDataLoadState.Unloaded)
+            {
+                _previewClip.LoadAudioData();
+            }
+
+            float clipLen = Mathf.Max(1f, _previewClip.length);
+            if (_previewSong.previewStart >= 0f && _previewSong.previewEnd > _previewSong.previewStart + 2f)
+            {
+                _previewStartSec = Mathf.Clamp(_previewSong.previewStart, 0f, Mathf.Max(0f, clipLen - 1f));
+                _previewEndSec = Mathf.Clamp(_previewSong.previewEnd, _previewStartSec + 1f, Mathf.Max(_previewStartSec + 1f, clipLen - 0.05f));
+            }
+            else
+            {
+                _previewStartSec = Mathf.Clamp(clipLen * 0.45f, 0f, Mathf.Max(0f, clipLen - 4f));
+                _previewEndSec = Mathf.Min(clipLen - 0.05f, _previewStartSec + 16f);
+            }
+        }
+
+        private void FadeOutSongPreview()
+        {
+            if (_previewMusicSource != null && _previewMusicSource.isPlaying && _previewMusicSource.volume > 0.001f)
+            {
+                _previewFadeStartVol = _previewMusicSource.volume;
+                _previewFadeTimer = 0f;
+                _previewState = PreviewState.FadingOut;
+            }
+            else
+            {
+                if (_previewMusicSource != null)
+                {
+                    _previewMusicSource.Stop();
+                    _previewMusicSource.volume = 0f;
+                }
+                _previewState = PreviewState.Stopped;
+            }
+        }
+
+        private void UpdateSongSelectPreview()
+        {
+            if (_previewMusicSource == null) return;
+
+            if (_previewState == PreviewState.FadingOut)
+            {
+                _previewFadeTimer += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(_previewFadeTimer / PreviewStopFadeDuration);
+                _previewMusicSource.volume = Mathf.Lerp(_previewFadeStartVol, 0f, t);
+                if (t >= 1f)
+                {
+                    _previewMusicSource.Stop();
+                    _previewMusicSource.volume = 0f;
+                    _previewState = PreviewState.Stopped;
+                }
+                return;
+            }
+
+            if (_screen != ScreenState.SongSelect || _transitionPhase != TransitionPhase.None)
+            {
+                if (_previewState != PreviewState.Stopped)
+                {
+                    FadeOutSongPreview();
+                }
+                return;
+            }
+
+            if (_previewState == PreviewState.DelayBeforeStart)
+            {
+                _previewDelayTimer -= Time.unscaledDeltaTime;
+                if (_previewDelayTimer <= 0f)
+                {
+                    _previewState = PreviewState.WaitingForLoad;
+                }
+            }
+
+            if (_previewState == PreviewState.WaitingForLoad)
+            {
+                if (_previewClip == null || _previewClip.loadState == AudioDataLoadState.Failed)
+                {
+                    _previewState = PreviewState.Stopped;
+                    return;
+                }
+                if (_previewClip.loadState == AudioDataLoadState.Loaded)
+                {
+                    _previewMusicSource.clip = _previewClip;
+                    _previewMusicSource.time = _previewStartSec;
+                    _previewMusicSource.volume = 0f;
+                    _previewMusicSource.Play();
+                    _previewState = PreviewState.Playing;
+                }
+            }
+
+            if (_previewState == PreviewState.Playing)
+            {
+                if (_previewClip == null)
+                {
+                    _previewState = PreviewState.Stopped;
+                    return;
+                }
+
+                float curTime = _previewMusicSource.isPlaying
+                    ? (_previewMusicSource.timeSamples / (float)_previewClip.frequency)
+                    : _previewEndSec;
+
+                if (!_previewMusicSource.isPlaying || curTime >= _previewEndSec - 0.02f)
+                {
+                    _previewMusicSource.time = _previewStartSec;
+                    if (!_previewMusicSource.isPlaying)
+                    {
+                        _previewMusicSource.Play();
+                    }
+                    _previewMusicSource.volume = 0f;
+                    return;
+                }
+
+                float fadeIn = Mathf.Clamp01((curTime - _previewStartSec) / PreviewLoopFadeIn);
+                float fadeOut = Mathf.Clamp01((_previewEndSec - curTime) / PreviewLoopFadeOut);
+                _previewMusicSource.volume = PreviewMaxVolume * Mathf.Min(fadeIn, fadeOut);
             }
         }
 

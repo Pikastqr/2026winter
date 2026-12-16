@@ -7,6 +7,8 @@
       "bpm": 136.0,
       "beatOffset": 0.0,
       "duration": 105.509,
+      "previewStart": 84.706,
+      "previewEnd": 98.824,
       "jacketColorA": "#5AB2FF",
       "jacketColorB": "#1CF200"
     },
@@ -17,6 +19,8 @@
       "bpm": 110.0,
       "beatOffset": 0.0,
       "duration": 98.182,
+      "previewStart": 43.636,
+      "previewEnd": 61.091,
       "jacketColorA": "#00325D",
       "jacketColorB": "#FF8CE2"
     }

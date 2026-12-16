@@ -165,6 +165,8 @@ namespace DoubleMouse
         public float bpm = 152.0f;
         public float beatOffset = 0.3197f;
         public float duration = 92.855f;
+        public float previewStart = -1f;
+        public float previewEnd = -1f;
         public string jacketColorA = "#142878";
         public string jacketColorB = "#E000C8";
     }

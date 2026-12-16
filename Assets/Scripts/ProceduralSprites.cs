@@ -1117,6 +1117,51 @@ namespace DoubleMouse
             return clip;
         }
 
+        public static Sprite CreateEdgeGlowSprite(int width = 128, int height = 4, bool leftToRight = true)
+        {
+            var tex = NewTexture(width, height);
+            var pixels = new Color32[width * height];
+
+            for (int x = 0; x < width; x++)
+            {
+                float u = (x + 0.5f) / width;
+                if (!leftToRight) u = 1f - u;
+                byte aByte = AlphaToByte(Mathf.Pow(Mathf.Clamp01(1f - u), 1.7f));
+                var col = new Color32(255, 255, 255, aByte);
+                for (int y = 0; y < height; y++)
+                {
+                    pixels[y * width + x] = col;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        public static Sprite CreateVerticalGradientEdgeGlowSprite(int width, int height, bool leftToRight, Color32 topColor, Color32 bottomColor)
+        {
+            var tex = NewTexture(width, height);
+            var pixels = new Color32[width * height];
+
+            for (int y = 0; y < height; y++)
+            {
+                float v = (y + 0.5f) / height;
+                Color32 baseCol = Color32.Lerp(bottomColor, topColor, v);
+                for (int x = 0; x < width; x++)
+                {
+                    float u = (x + 0.5f) / width;
+                    if (!leftToRight) u = 1f - u;
+                    byte aByte = AlphaToByte(Mathf.Pow(Mathf.Clamp01(1f - u), 1.7f));
+                    pixels[y * width + x] = new Color32(baseCol.r, baseCol.g, baseCol.b, aByte);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         private static Texture2D NewTexture(int width, int height)
         {
             return new Texture2D(width, height, TextureFormat.RGBA32, false)

@@ -109,6 +109,14 @@ namespace DoubleMouse
         private static readonly Color YellowNoteColor = new Color32(246, 255, 0, 255);
         private static readonly Color BlueCursorColor = new Color32(0, 128, 255, 255);
         private static readonly Color OrangeCursorColor = new Color32(255, 166, 50, 255);
+        private static readonly Color EdgeGlowColorC = new Color32(8, 119, 254, 255);
+        private static readonly Color EdgeGlowColorB = new Color32(1, 243, 191, 255);
+        private static readonly Color EdgeGlowColorA = new Color32(255, 184, 28, 255);
+        private static readonly Color32 EdgeGlowSXTop = new Color32(234, 123, 255, 255);
+        private static readonly Color32 EdgeGlowSXBottom = new Color32(61, 245, 249, 255);
+        private const float EdgeGlowDuration = 0.28f;
+        private const float EdgeGlowPeakAlpha = 0.72f;
+        private const float EdgeGlowWidth = 104f;
 
         private const float PerfectWindow = 0.095f;
         private const float GreatWindow = 0.175f;
@@ -159,6 +167,10 @@ namespace DoubleMouse
         private readonly Sprite _judgeGreatSprite;
         private readonly Sprite _judgeGoodSprite;
         private readonly Sprite _judgeMissSprite;
+        private readonly Sprite _edgeGlowLeftSprite;
+        private readonly Sprite _edgeGlowRightSprite;
+        private readonly Sprite _edgeGlowSXLeftSprite;
+        private readonly Sprite _edgeGlowSXRightSprite;
         private readonly Sprite[] _countdownSprites = new Sprite[4];
 
         private RectTransform _longOuterLayer;
@@ -183,6 +195,10 @@ namespace DoubleMouse
         private Image _countdownDimOverlay;
         private Image _countdownImage;
         private RectTransform _countdownImageRect;
+        private Image _leftEdgeGlowImg;
+        private Image _rightEdgeGlowImg;
+        private float _edgeGlowTimer;
+        private float _edgeGlowStrength;
 
         private AudioClip _songClip;
         private SongMetadata _currentSong;
@@ -289,6 +305,10 @@ namespace DoubleMouse
             _judgeGreatSprite = LoadSpriteFromResources("UI/Judge_Great");
             _judgeGoodSprite = LoadSpriteFromResources("UI/Judge_Good");
             _judgeMissSprite = LoadSpriteFromResources("UI/Judge_Miss");
+            _edgeGlowLeftSprite = ProceduralSprites.CreateEdgeGlowSprite(128, 4, true);
+            _edgeGlowRightSprite = ProceduralSprites.CreateEdgeGlowSprite(128, 4, false);
+            _edgeGlowSXLeftSprite = ProceduralSprites.CreateVerticalGradientEdgeGlowSprite(128, 128, true, EdgeGlowSXTop, EdgeGlowSXBottom);
+            _edgeGlowSXRightSprite = ProceduralSprites.CreateVerticalGradientEdgeGlowSprite(128, 128, false, EdgeGlowSXTop, EdgeGlowSXBottom);
             _countdownSprites[0] = LoadSpriteFromResources("UI/Countdown_3");
             _countdownSprites[1] = LoadSpriteFromResources("UI/Countdown_2");
             _countdownSprites[2] = LoadSpriteFromResources("UI/Countdown_1");
@@ -310,6 +330,24 @@ namespace DoubleMouse
             var bg = CreateImage("PlayfieldBlack", _panel.transform, null, PlayfieldBlack);
             StretchFull(bg.rectTransform);
             bg.raycastTarget = false;
+
+            _leftEdgeGlowImg = CreateImage("LeftEdgeGlow", _panel.transform, _edgeGlowLeftSprite, new Color(1f, 1f, 1f, 0f));
+            _leftEdgeGlowImg.raycastTarget = false;
+            var leftGlowRect = _leftEdgeGlowImg.rectTransform;
+            leftGlowRect.anchorMin = new Vector2(0f, 0f);
+            leftGlowRect.anchorMax = new Vector2(0f, 1f);
+            leftGlowRect.pivot = new Vector2(0f, 0.5f);
+            leftGlowRect.offsetMin = new Vector2(24f, 24f);
+            leftGlowRect.offsetMax = new Vector2(24f + EdgeGlowWidth, -24f);
+
+            _rightEdgeGlowImg = CreateImage("RightEdgeGlow", _panel.transform, _edgeGlowRightSprite, new Color(1f, 1f, 1f, 0f));
+            _rightEdgeGlowImg.raycastTarget = false;
+            var rightGlowRect = _rightEdgeGlowImg.rectTransform;
+            rightGlowRect.anchorMin = new Vector2(1f, 0f);
+            rightGlowRect.anchorMax = new Vector2(1f, 1f);
+            rightGlowRect.pivot = new Vector2(1f, 0.5f);
+            rightGlowRect.offsetMin = new Vector2(-24f - EdgeGlowWidth, 24f);
+            rightGlowRect.offsetMax = new Vector2(-24f, -24f);
 
             _longOuterLayer = CreateLayer("LongOuterLayer", _panel.transform);
             _longInnerLayer = CreateLayer("LongInnerLayer", _panel.transform);
@@ -382,11 +420,8 @@ namespace DoubleMouse
             _progressFill.offsetMin = Vector2.zero;
             _progressFill.offsetMax = Vector2.zero;
 
-            // Top HUD matching mockup: Left = "曲名:" + title, Center = Combo number, Right = "0.000%"
-            var songPrefix = CreateText("SongHudPrefix", _panel.transform, "曲名:", new Vector2(-910f, 474f), new Vector2(120f, 64f), 44, Color.white, FontStyle.Bold, TextAnchor.MiddleLeft);
-            songPrefix.rectTransform.pivot = new Vector2(0f, 0.5f);
-
-            _hudSongTitleText = CreateText("SongHudTitle", _panel.transform, "pikaMusic", new Vector2(-790f, 474f), new Vector2(620f, 64f), 44, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft);
+            // Top HUD: Left = "SongTitle:Difficulty", Center = Combo number, Right = "0.000%"
+            _hudSongTitleText = CreateText("SongHudTitle", _panel.transform, "pikaMusic:Stardust", new Vector2(-910f, 474f), new Vector2(760f, 64f), 44, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft);
             _hudSongTitleText.rectTransform.pivot = new Vector2(0f, 0.5f);
             _hudSongTitleText.font = _quanticoFont;
 
@@ -508,6 +543,9 @@ namespace DoubleMouse
             _orangeSmoothVel = Vector2.zero;
             _bluePulse = 0f;
             _orangePulse = 0f;
+            _edgeGlowTimer = 0f;
+            _edgeGlowStrength = 0f;
+            ApplyEdgeGlowVisual();
             UpdateCrosshairVisuals();
 
             Color borderCol = RhythmDifficultyInfo.GetPlayfieldBorderColor(difficulty);
@@ -517,10 +555,12 @@ namespace DoubleMouse
             }
 
             string dispTitle = !string.IsNullOrEmpty(_currentSong.title) ? _currentSong.title : _currentSong.id;
-            _hudSongTitleText.text = dispTitle;
-            bool asciiTitle = IsAsciiOnly(dispTitle);
-            _hudSongTitleText.font = asciiTitle ? _quanticoFont : _font;
-            _hudSongTitleText.fontStyle = asciiTitle ? FontStyle.Normal : FontStyle.Bold;
+            string diffText = RhythmDifficultyInfo.GetFileKey(difficulty);
+            string hudLabel = $"{dispTitle}:{diffText}";
+            _hudSongTitleText.text = hudLabel;
+            bool asciiLabel = IsAsciiOnly(hudLabel);
+            _hudSongTitleText.font = asciiLabel ? _quanticoFont : _font;
+            _hudSongTitleText.fontStyle = asciiLabel ? FontStyle.Normal : FontStyle.Bold;
             UpdateHud();
 
             _musicSource.Stop();
@@ -546,6 +586,9 @@ namespace DoubleMouse
             _waitingForTransition = false;
             _blueSmoothVel = Vector2.zero;
             _orangeSmoothVel = Vector2.zero;
+            _edgeGlowTimer = 0f;
+            _edgeGlowStrength = 0f;
+            ApplyEdgeGlowVisual();
             if (_countdownDimOverlay != null) _countdownDimOverlay.gameObject.SetActive(false);
             if (_countdownImage != null) _countdownImage.gameObject.SetActive(false);
             _musicSource.Stop();
@@ -1646,7 +1689,52 @@ namespace DoubleMouse
             _score = GetCurrentScoreMilli();
 
             SpawnJudgeImage(pos + new Vector2(0f, 44f), judgeSprite);
+            if (judgeSprite == _judgePerfectSprite || judgeSprite == _judgeGreatSprite)
+            {
+                TriggerEdgeGlow(judgeSprite == _judgePerfectSprite ? 1.0f : 0.85f);
+            }
             PlayHitSfx();
+        }
+
+        private void TriggerEdgeGlow(float strength)
+        {
+            _edgeGlowTimer = EdgeGlowDuration;
+            _edgeGlowStrength = Mathf.Max(_edgeGlowStrength, strength);
+            ApplyEdgeGlowVisual();
+        }
+
+        private void ApplyEdgeGlowVisual()
+        {
+            if (_leftEdgeGlowImg == null || _rightEdgeGlowImg == null) return;
+            if (_edgeGlowTimer <= 0f)
+            {
+                _leftEdgeGlowImg.color = new Color(1f, 1f, 1f, 0f);
+                _rightEdgeGlowImg.color = new Color(1f, 1f, 1f, 0f);
+                return;
+            }
+
+            float norm = Mathf.Clamp01(_edgeGlowTimer / EdgeGlowDuration);
+            float alpha = EdgeGlowPeakAlpha * _edgeGlowStrength * Mathf.Pow(norm, 1.5f);
+
+            if (_score >= 95000)
+            {
+                _leftEdgeGlowImg.sprite = _edgeGlowSXLeftSprite;
+                _rightEdgeGlowImg.sprite = _edgeGlowSXRightSprite;
+                var col = new Color(1f, 1f, 1f, alpha);
+                _leftEdgeGlowImg.color = col;
+                _rightEdgeGlowImg.color = col;
+            }
+            else
+            {
+                _leftEdgeGlowImg.sprite = _edgeGlowLeftSprite;
+                _rightEdgeGlowImg.sprite = _edgeGlowRightSprite;
+                Color baseCol = _score >= 80000
+                    ? EdgeGlowColorA
+                    : (_score >= 65000 ? EdgeGlowColorB : EdgeGlowColorC);
+                var col = new Color(baseCol.r, baseCol.g, baseCol.b, alpha);
+                _leftEdgeGlowImg.color = col;
+                _rightEdgeGlowImg.color = col;
+            }
         }
 
         private int GetCurrentScoreMilli()
@@ -1709,6 +1797,16 @@ namespace DoubleMouse
 
         private void UpdateVisualEffects()
         {
+            if (_edgeGlowTimer > 0f)
+            {
+                _edgeGlowTimer = Mathf.Max(0f, _edgeGlowTimer - Time.deltaTime);
+                if (_edgeGlowTimer <= 0f)
+                {
+                    _edgeGlowStrength = 0f;
+                }
+                ApplyEdgeGlowVisual();
+            }
+
             for (int i = _judges.Count - 1; i >= 0; i--)
             {
                 var j = _judges[i];
