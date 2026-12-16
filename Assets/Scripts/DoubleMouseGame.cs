@@ -166,8 +166,17 @@ namespace DoubleMouse
         private Color _targetSelectBgColor;
         private float _carouselPopAnim = 1f;
 
+        private const float CarouselSideX = 415f;
+        private const float CarouselOffX = 560f;
+        private const float CarouselY = 42f;
+        private const float CarouselSideScale = 0.592f;
+        private const float CarouselOffScale = 0.38f;
+        private const float CarouselSlideDuration = 0.26f;
+
         private Image _selectBgImage;
         private Image _selectBannerImg;
+        private Button _diffPrevBtn;
+        private Button _diffNextBtn;
         private Text _diffNameText;
         private Outline _diffNameOutlineOuter;
         private Outline _diffNameOutlineInner;
@@ -186,12 +195,23 @@ namespace DoubleMouse
         private float _transitionTimer;
 
         private RectTransform _centerJacketRoot;
+        private RectTransform _leftJacketRoot;
+        private RectTransform _rightJacketRoot;
+        private RectTransform _outgoingJacketRoot;
+        private CanvasGroup _centerJacketGroup;
+        private CanvasGroup _leftJacketGroup;
+        private CanvasGroup _rightJacketGroup;
+        private CanvasGroup _outgoingJacketGroup;
         private Image _centerStarFrame;
         private Image _centerJacketArt;
         private Image _leftStarFrame;
         private Image _leftJacketArt;
         private Image _rightStarFrame;
         private Image _rightJacketArt;
+        private Image _outgoingStarFrame;
+        private Image _outgoingJacketArt;
+        private float _carouselSlideTimer;
+        private int _carouselSlideDir;
         private Text _selectedSongTitleText;
         private GameObject _selectPermWarningBox;
 
@@ -807,7 +827,7 @@ namespace DoubleMouse
             );
 
             // Top-center Difficulty Selector: ◀ [ Difficulty Box ] ▶
-            var diffPrevBtn = CreateIconButton(
+            _diffPrevBtn = CreateIconButton(
                 "DiffPrevBtn",
                 _songSelectPanel.transform,
                 _roundedTriSprite,
@@ -816,7 +836,7 @@ namespace DoubleMouse
                 CyanArrowColor,
                 180f
             );
-            diffPrevBtn.onClick.AddListener(() => CycleDifficulty(-1));
+            _diffPrevBtn.onClick.AddListener(() => CycleDifficulty(-1));
 
             var diffBoxGo = new GameObject("DifficultyBox");
             diffBoxGo.transform.SetParent(_songSelectPanel.transform, false);
@@ -855,7 +875,7 @@ namespace DoubleMouse
             _diffNameOutlineInner.effectDistance = new Vector2(6f, -6f);
             _diffNameOutlineInner.useGraphicAlpha = true;
 
-            var diffNextBtn = CreateIconButton(
+            _diffNextBtn = CreateIconButton(
                 "DiffNextBtn",
                 _songSelectPanel.transform,
                 _roundedTriSprite,
@@ -864,7 +884,7 @@ namespace DoubleMouse
                 YellowArrowColor,
                 0f
             );
-            diffNextBtn.onClick.AddListener(() => CycleDifficulty(1));
+            _diffNextBtn.onClick.AddListener(() => CycleDifficulty(1));
 
             // Song title & BPM info between top difficulty box and center octagram jacket
             _selectedSongTitleText = CreateText(
@@ -882,44 +902,56 @@ namespace DoubleMouse
             titleShadow.effectColor = new Color(0f, 0f, 0f, 0.72f);
             titleShadow.effectDistance = new Vector2(8f, -8f);
 
-            // Center Song Carousel: ◀ [PrevJacket] [CenterJacket] [NextJacket] ▶
+            // Center Song Carousel: [PrevJacket] [CenterJacket] [NextJacket] inside CarouselLayer, with arrows above
+            var carouselLayer = CreatePanel("CarouselLayer", _songSelectPanel.transform);
+
+            _outgoingJacketRoot = BuildJacketDisplay("OutgoingSongJacket", carouselLayer.transform, new Vector2(0f, CarouselY), 500f, 408f, out _outgoingStarFrame, out _outgoingJacketArt);
+            _outgoingStarFrame.raycastTarget = false;
+            _outgoingJacketGroup = _outgoingJacketRoot.gameObject.AddComponent<CanvasGroup>();
+            _outgoingJacketGroup.blocksRaycasts = false;
+            _outgoingJacketGroup.interactable = false;
+            _outgoingJacketRoot.gameObject.SetActive(false);
+
+            _leftJacketRoot = BuildJacketDisplay("PrevSongJacket", carouselLayer.transform, new Vector2(-CarouselSideX, CarouselY), 500f, 408f, out _leftStarFrame, out _leftJacketArt);
+            _leftJacketRoot.localScale = Vector3.one * CarouselSideScale;
+            _leftJacketGroup = _leftJacketRoot.gameObject.AddComponent<CanvasGroup>();
+            EnableAlphaHitTest(_leftStarFrame);
+            var leftCardBtn = _leftJacketRoot.gameObject.AddComponent<Button>();
+            leftCardBtn.targetGraphic = _leftStarFrame;
+            leftCardBtn.onClick.AddListener(() => CycleSong(-1));
+
+            _rightJacketRoot = BuildJacketDisplay("NextSongJacket", carouselLayer.transform, new Vector2(CarouselSideX, CarouselY), 500f, 408f, out _rightStarFrame, out _rightJacketArt);
+            _rightJacketRoot.localScale = Vector3.one * CarouselSideScale;
+            _rightJacketGroup = _rightJacketRoot.gameObject.AddComponent<CanvasGroup>();
+            EnableAlphaHitTest(_rightStarFrame);
+            var rightCardBtn = _rightJacketRoot.gameObject.AddComponent<Button>();
+            rightCardBtn.targetGraphic = _rightStarFrame;
+            rightCardBtn.onClick.AddListener(() => CycleSong(1));
+
+            _centerJacketRoot = BuildJacketDisplay("CenterSongJacket", carouselLayer.transform, new Vector2(0f, CarouselY), 500f, 408f, out _centerStarFrame, out _centerJacketArt);
+            _centerJacketGroup = _centerJacketRoot.gameObject.AddComponent<CanvasGroup>();
+
             var songPrevArrow = CreateIconButton(
                 "SongPrevArrow",
                 _songSelectPanel.transform,
                 _roundedTriSprite,
-                new Vector2(-715f, 42f),
+                new Vector2(-715f, CarouselY),
                 new Vector2(148f, 148f),
                 CyanArrowColor,
                 180f
             );
-            songPrevArrow.onClick.AddListener(() => CycleSong(-1));
+            songPrevArrow.onClick.AddListener(() => CycleSong(1));
 
             var songNextArrow = CreateIconButton(
                 "SongNextArrow",
                 _songSelectPanel.transform,
                 _roundedTriSprite,
-                new Vector2(715f, 42f),
+                new Vector2(715f, CarouselY),
                 new Vector2(148f, 148f),
                 YellowArrowColor,
                 0f
             );
-            songNextArrow.onClick.AddListener(() => CycleSong(1));
-
-            // Side jackets (prev / next)
-            var leftCard = BuildJacketDisplay("PrevSongJacket", _songSelectPanel.transform, new Vector2(-415f, 42f), 296f, 242f, out _leftStarFrame, out _leftJacketArt);
-            EnableAlphaHitTest(_leftStarFrame);
-            var leftCardBtn = leftCard.gameObject.AddComponent<Button>();
-            leftCardBtn.targetGraphic = _leftStarFrame;
-            leftCardBtn.onClick.AddListener(() => CycleSong(-1));
-
-            var rightCard = BuildJacketDisplay("NextSongJacket", _songSelectPanel.transform, new Vector2(415f, 42f), 296f, 242f, out _rightStarFrame, out _rightJacketArt);
-            EnableAlphaHitTest(_rightStarFrame);
-            var rightCardBtn = rightCard.gameObject.AddComponent<Button>();
-            rightCardBtn.targetGraphic = _rightStarFrame;
-            rightCardBtn.onClick.AddListener(() => CycleSong(1));
-
-            // Center main jacket
-            _centerJacketRoot = BuildJacketDisplay("CenterSongJacket", _songSelectPanel.transform, new Vector2(0f, 42f), 500f, 408f, out _centerStarFrame, out _centerJacketArt);
+            songNextArrow.onClick.AddListener(() => CycleSong(-1));
 
             // Bottom 4 blue slanted setting buttons (created before hexagon so hexagon layers in front)
             Color tabFill = new Color32(0, 136, 255, 255);
@@ -992,7 +1024,10 @@ namespace DoubleMouse
 
         private void CycleDifficulty(int delta)
         {
-            _selectedDifficulty = RhythmDifficultyInfo.Cycle(_selectedDifficulty, delta);
+            int next = Mathf.Clamp((int)_selectedDifficulty + delta, 0, RhythmDifficultyInfo.Count - 1);
+            if (next == (int)_selectedDifficulty) return;
+
+            _selectedDifficulty = (RhythmDifficulty)next;
             PlayerPrefs.SetInt(LastDiffKey, (int)_selectedDifficulty);
             PlayClickSfx();
             _carouselPopAnim = 0.92f;
@@ -1001,17 +1036,36 @@ namespace DoubleMouse
 
         private void CycleSong(int delta)
         {
-            if (_songs == null || _songs.Count == 0) return;
-            _selectedSongIndex = (_selectedSongIndex + delta) % _songs.Count;
-            if (_selectedSongIndex < 0) _selectedSongIndex += _songs.Count;
+            if (_songs == null || _songs.Count == 0 || delta == 0) return;
+
+            int oldCount = _songs.Count;
+            int oldCur = Mathf.Clamp(_selectedSongIndex, 0, oldCount - 1);
+            var exitingSong = delta > 0
+                ? _songs[(oldCur - 1 + oldCount) % oldCount]
+                : _songs[(oldCur + 1) % oldCount];
+
+            if (_outgoingJacketRoot != null && _outgoingJacketArt != null && _outgoingStarFrame != null)
+            {
+                Color accent = RhythmDifficultyInfo.GetAccentColor(_selectedDifficulty);
+                _outgoingJacketArt.sprite = GetOrBuildJacketSprite(exitingSong);
+                _outgoingJacketArt.color = new Color(0.88f, 0.88f, 0.88f, 0.92f);
+                _outgoingStarFrame.color = new Color(accent.r * 0.85f, accent.g * 0.85f, accent.b * 0.85f, 0.88f);
+                _outgoingJacketRoot.gameObject.SetActive(true);
+            }
+
+            _selectedSongIndex = (_selectedSongIndex + delta) % oldCount;
+            if (_selectedSongIndex < 0) _selectedSongIndex += oldCount;
 
             if (CurrentSong != null)
             {
                 PlayerPrefs.SetString(LastSongIdKey, CurrentSong.id);
             }
             PlayClickSfx();
-            _carouselPopAnim = 0.88f;
+            _carouselSlideDir = delta > 0 ? -1 : 1;
+            _carouselSlideTimer = 0f;
+            _carouselPopAnim = 1f;
             RefreshSongSelectVisuals(false);
+            ApplyCarouselSlideLayout(0f);
             if (_screen == ScreenState.SongSelect && _transitionPhase == TransitionPhase.None)
             {
                 BeginSongPreview(CurrentSong, PreviewSwitchSilence);
@@ -1037,6 +1091,9 @@ namespace DoubleMouse
             if (_diffNameText != null) _diffNameText.text = RhythmDifficultyInfo.GetDisplayName(_selectedDifficulty);
             if (_diffNameOutlineOuter != null) _diffNameOutlineOuter.effectColor = outlineCol;
             if (_diffNameOutlineInner != null) _diffNameOutlineInner.effectColor = outlineCol;
+
+            if (_diffPrevBtn != null) _diffPrevBtn.interactable = _selectedDifficulty > RhythmDifficulty.Stardust;
+            if (_diffNextBtn != null) _diffNextBtn.interactable = _selectedDifficulty < RhythmDifficulty.Nova;
 
             if (_centerStarFrame != null) _centerStarFrame.color = accent;
             Color sideStarCol = new Color(accent.r * 0.85f, accent.g * 0.85f, accent.b * 0.85f, 0.88f);
@@ -1112,7 +1169,18 @@ namespace DoubleMouse
             if (_selectBgImage != null) _selectBgImage.color = _currentSelectBgColor;
             if (_masterBgImage != null) _masterBgImage.color = _currentSelectBgColor;
 
-            if (_carouselPopAnim < 1f)
+            if (_carouselSlideDir != 0)
+            {
+                _carouselSlideTimer += Time.deltaTime;
+                float rawT = Mathf.Clamp01(_carouselSlideTimer / CarouselSlideDuration);
+                ApplyCarouselSlideLayout(rawT);
+                if (rawT >= 1f)
+                {
+                    _carouselSlideDir = 0;
+                    ResetCarouselToRest();
+                }
+            }
+            else if (_carouselPopAnim < 1f)
             {
                 _carouselPopAnim = Mathf.MoveTowards(_carouselPopAnim, 1f, Time.deltaTime * 1.4f);
                 if (_centerJacketRoot != null)
@@ -1128,6 +1196,126 @@ namespace DoubleMouse
             if (_selectPermWarningBox != null)
             {
                 _selectPermWarningBox.SetActive(!MultiMouseInput.HasPermission && _modal == ModalType.None);
+            }
+        }
+
+        private void ResetCarouselToRest()
+        {
+            if (_outgoingJacketRoot != null) _outgoingJacketRoot.gameObject.SetActive(false);
+            if (_leftJacketRoot != null)
+            {
+                _leftJacketRoot.anchoredPosition = new Vector2(-CarouselSideX, CarouselY);
+                _leftJacketRoot.localScale = Vector3.one * CarouselSideScale;
+            }
+            if (_rightJacketRoot != null)
+            {
+                _rightJacketRoot.anchoredPosition = new Vector2(CarouselSideX, CarouselY);
+                _rightJacketRoot.localScale = Vector3.one * CarouselSideScale;
+            }
+            if (_centerJacketRoot != null)
+            {
+                _centerJacketRoot.anchoredPosition = new Vector2(0f, CarouselY);
+                _centerJacketRoot.localScale = Vector3.one;
+                _centerJacketRoot.SetAsLastSibling();
+            }
+            if (_leftJacketGroup != null) _leftJacketGroup.alpha = 1f;
+            if (_centerJacketGroup != null) _centerJacketGroup.alpha = 1f;
+            if (_rightJacketGroup != null) _rightJacketGroup.alpha = 1f;
+            if (_outgoingJacketGroup != null) _outgoingJacketGroup.alpha = 0f;
+        }
+
+        private void ApplyCarouselSlideLayout(float rawT)
+        {
+            if (rawT >= 1f || _carouselSlideDir == 0)
+            {
+                ResetCarouselToRest();
+                return;
+            }
+
+            float e = 1f - Mathf.Pow(1f - rawT, 3f);
+            if (_carouselSlideDir < 0)
+            {
+                // Carousel shifts left: Right -> Center, Center -> Left, Left -> Outgoing Left, New Right enters
+                if (_centerJacketRoot != null)
+                {
+                    _centerJacketRoot.anchoredPosition = new Vector2(Mathf.Lerp(CarouselSideX, 0f, e), CarouselY);
+                    _centerJacketRoot.localScale = Vector3.one * Mathf.Lerp(CarouselSideScale, 1f, e);
+                }
+                if (_leftJacketRoot != null)
+                {
+                    _leftJacketRoot.anchoredPosition = new Vector2(Mathf.Lerp(0f, -CarouselSideX, e), CarouselY);
+                    _leftJacketRoot.localScale = Vector3.one * Mathf.Lerp(1f, CarouselSideScale, e);
+                }
+                if (_rightJacketRoot != null)
+                {
+                    _rightJacketRoot.anchoredPosition = new Vector2(Mathf.Lerp(CarouselOffX, CarouselSideX, e), CarouselY);
+                    _rightJacketRoot.localScale = Vector3.one * Mathf.Lerp(CarouselOffScale, CarouselSideScale, e);
+                }
+                if (_outgoingJacketRoot != null)
+                {
+                    _outgoingJacketRoot.anchoredPosition = new Vector2(Mathf.Lerp(-CarouselSideX, -CarouselOffX, e), CarouselY);
+                    _outgoingJacketRoot.localScale = Vector3.one * Mathf.Lerp(CarouselSideScale, CarouselOffScale, e);
+                }
+
+                if (_centerJacketGroup != null) _centerJacketGroup.alpha = Mathf.Lerp(0.92f, 1f, e);
+                if (_leftJacketGroup != null) _leftJacketGroup.alpha = Mathf.Lerp(1f, 0.92f, e);
+                if (_rightJacketGroup != null) _rightJacketGroup.alpha = Mathf.Lerp(0f, 0.92f, e);
+                if (_outgoingJacketGroup != null) _outgoingJacketGroup.alpha = Mathf.Lerp(0.92f, 0f, e);
+
+                if (_outgoingJacketRoot != null) _outgoingJacketRoot.SetAsFirstSibling();
+                if (_rightJacketRoot != null) _rightJacketRoot.SetSiblingIndex(1);
+                if (e < 0.45f)
+                {
+                    if (_centerJacketRoot != null) _centerJacketRoot.SetSiblingIndex(2);
+                    if (_leftJacketRoot != null) _leftJacketRoot.SetAsLastSibling();
+                }
+                else
+                {
+                    if (_leftJacketRoot != null) _leftJacketRoot.SetSiblingIndex(2);
+                    if (_centerJacketRoot != null) _centerJacketRoot.SetAsLastSibling();
+                }
+            }
+            else
+            {
+                // Carousel shifts right: Left -> Center, Center -> Right, Right -> Outgoing Right, New Left enters
+                if (_centerJacketRoot != null)
+                {
+                    _centerJacketRoot.anchoredPosition = new Vector2(Mathf.Lerp(-CarouselSideX, 0f, e), CarouselY);
+                    _centerJacketRoot.localScale = Vector3.one * Mathf.Lerp(CarouselSideScale, 1f, e);
+                }
+                if (_rightJacketRoot != null)
+                {
+                    _rightJacketRoot.anchoredPosition = new Vector2(Mathf.Lerp(0f, CarouselSideX, e), CarouselY);
+                    _rightJacketRoot.localScale = Vector3.one * Mathf.Lerp(1f, CarouselSideScale, e);
+                }
+                if (_leftJacketRoot != null)
+                {
+                    _leftJacketRoot.anchoredPosition = new Vector2(Mathf.Lerp(-CarouselOffX, -CarouselSideX, e), CarouselY);
+                    _leftJacketRoot.localScale = Vector3.one * Mathf.Lerp(CarouselOffScale, CarouselSideScale, e);
+                }
+                if (_outgoingJacketRoot != null)
+                {
+                    _outgoingJacketRoot.anchoredPosition = new Vector2(Mathf.Lerp(CarouselSideX, CarouselOffX, e), CarouselY);
+                    _outgoingJacketRoot.localScale = Vector3.one * Mathf.Lerp(CarouselSideScale, CarouselOffScale, e);
+                }
+
+                if (_centerJacketGroup != null) _centerJacketGroup.alpha = Mathf.Lerp(0.92f, 1f, e);
+                if (_rightJacketGroup != null) _rightJacketGroup.alpha = Mathf.Lerp(1f, 0.92f, e);
+                if (_leftJacketGroup != null) _leftJacketGroup.alpha = Mathf.Lerp(0f, 0.92f, e);
+                if (_outgoingJacketGroup != null) _outgoingJacketGroup.alpha = Mathf.Lerp(0.92f, 0f, e);
+
+                if (_outgoingJacketRoot != null) _outgoingJacketRoot.SetAsFirstSibling();
+                if (_leftJacketRoot != null) _leftJacketRoot.SetSiblingIndex(1);
+                if (e < 0.45f)
+                {
+                    if (_centerJacketRoot != null) _centerJacketRoot.SetSiblingIndex(2);
+                    if (_rightJacketRoot != null) _rightJacketRoot.SetAsLastSibling();
+                }
+                else
+                {
+                    if (_rightJacketRoot != null) _rightJacketRoot.SetSiblingIndex(2);
+                    if (_centerJacketRoot != null) _centerJacketRoot.SetAsLastSibling();
+                }
             }
         }
 
@@ -1904,6 +2092,8 @@ namespace DoubleMouse
             {
                 ReloadSongList();
                 RefreshSongSelectVisuals(true);
+                _carouselSlideDir = 0;
+                ResetCarouselToRest();
                 if (_transitionPhase == TransitionPhase.None)
                 {
                     BeginSongPreview(CurrentSong, 0f);

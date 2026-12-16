@@ -2194,10 +2194,15 @@
       ctx.save();
       ctx.globalAlpha = 1 - t;
       ctx.strokeStyle = b.color;
-      ctx.lineWidth = 6 * scale;
-      ctx.beginPath();
-      ctx.arc(b.cx, b.cy, 58 * scale, 0, Math.PI * 2);
-      ctx.stroke();
+      if (b.isStar) {
+        const spriteSize = 124 * scale;
+        drawUnityHollowStar(b.cx, b.cy, spriteSize, false, 0.042 * spriteSize);
+      } else {
+        ctx.lineWidth = 6 * scale;
+        ctx.beginPath();
+        ctx.arc(b.cx, b.cy, 58 * scale, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -2473,7 +2478,7 @@
         previewScore += Math.round((isCrit ? 500 : 300) * mult);
 
         const p = unityToCanvas(n.x, n.y);
-        previewBursts.push({ cx: p.cx, cy: p.cy, color: COLORS[n.hand], elapsed: 0, duration: 0.24 });
+        previewBursts.push({ cx: p.cx, cy: p.cy, color: COLORS[n.hand], elapsed: 0, duration: 0.24, isStar: isCrit });
         previewJudges.push({
           cx: p.cx,
           cy: p.cy,

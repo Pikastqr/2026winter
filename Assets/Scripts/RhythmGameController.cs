@@ -869,7 +869,7 @@ namespace DoubleMouse
             if (best == null)
             {
                 Color c = hand == 0 ? BlueCursorColor : OrangeCursorColor;
-                SpawnBurst(cursorPos, new Color(c.r, c.g, c.b, 0.45f), 31f, 0.16f);
+                SpawnBurst(cursorPos, new Color(c.r, c.g, c.b, 0.45f), 31f, 0.16f, isOppositeCritClick);
                 return;
             }
 
@@ -906,7 +906,7 @@ namespace DoubleMouse
                 RegisterJudge(hitPos, _judgeGoodSprite, _goodMilli, ref _goodCount, isCritType);
             }
 
-            SpawnBurst(hitPos, noteColor, 91f, 0.24f);
+            SpawnBurst(hitPos, noteColor, 91f, 0.24f, isCritType);
 
             if (isLegacyLong)
             {
@@ -1793,12 +1793,14 @@ namespace DoubleMouse
             });
         }
 
-        private void SpawnBurst(Vector2 pos, Color color, float size, float duration)
+        private void SpawnBurst(Vector2 pos, Color color, float size, float duration, bool isStar = false)
         {
-            var ring = CreateImage("Burst", _effectsLayer, _thinRingSprite, color);
+            Sprite burstSprite = isStar ? _thinStarSprite : _thinRingSprite;
+            float burstSize = isStar ? size * 1.16f : size;
+            var ring = CreateImage("Burst", _effectsLayer, burstSprite, color);
             ring.raycastTarget = false;
             ring.rectTransform.anchoredPosition = pos;
-            ring.rectTransform.sizeDelta = new Vector2(size, size);
+            ring.rectTransform.sizeDelta = new Vector2(burstSize, burstSize);
             ring.rectTransform.localScale = Vector3.one * 0.5f;
             _bursts.Add(new BurstRing
             {
