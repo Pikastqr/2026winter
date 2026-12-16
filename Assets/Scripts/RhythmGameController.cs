@@ -154,7 +154,7 @@ namespace DoubleMouse
         private static readonly Color BorderGradPink = new Color32(255, 0, 255, 255);
         private const float BorderGradSpan = 2400f;
         private const float EdgeGlowDuration = 0.28f;
-        private const float EdgeGlowPeakAlpha = 0.18f;
+        private const float EdgeGlowPeakAlpha = 0.06f;
         private const float EdgeGlowWidth = 208f;
 
         private const float PerfectWindow = 0.095f;
