@@ -150,6 +150,7 @@ namespace DoubleMouse
         private readonly Sprite _thickRingSprite;
         private readonly Sprite _thinRingSprite;
         private readonly Sprite _hollowStarSprite;
+        private readonly Sprite _thinStarSprite;
         private readonly Sprite _triangleSprite;
         private readonly Sprite _cornerTriangleSprite;
         private readonly Sprite _capsuleSprite;
@@ -267,6 +268,7 @@ namespace DoubleMouse
             _thickRingSprite = ProceduralSprites.CreateThickRingSprite(256, 0.255f, 0.455f);
             _thinRingSprite = ProceduralSprites.CreateThinRingSprite(256);
             _hollowStarSprite = ProceduralSprites.CreateHollowStarSprite(512);
+            _thinStarSprite = ProceduralSprites.CreateThinHollowStarSprite(512);
             _triangleSprite = ProceduralSprites.CreateTriangleSprite(192);
             _cornerTriangleSprite = ProceduralSprites.CreateCornerTriangleSprite(256);
             _capsuleSprite = ProceduralSprites.CreateCapsuleSprite(256);
@@ -1193,9 +1195,11 @@ namespace DoubleMouse
                     innerRing.rectTransform.sizeDelta = new Vector2(72f, 72f);
                 }
 
-                var appImg = CreateImage("Approach", root.transform, _thinRingSprite, noteColor);
+                Sprite appSprite = isStar ? _thinStarSprite : _thinRingSprite;
+                float appSize = isStar ? 148f : 126f;
+                var appImg = CreateImage("Approach", root.transform, appSprite, noteColor);
                 appImg.raycastTarget = false;
-                appImg.rectTransform.sizeDelta = new Vector2(126f, 126f);
+                appImg.rectTransform.sizeDelta = new Vector2(appSize, appSize);
                 ln.ApproachRect = appImg.rectTransform;
                 ln.ApproachImage = appImg;
             }

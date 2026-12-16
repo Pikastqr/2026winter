@@ -183,7 +183,7 @@ namespace DoubleMouse
             return CreateThickRingSprite(size, 0.415f, 0.465f);
         }
 
-        public static Sprite CreateHollowStarSprite(int size = 256)
+        public static Sprite CreateHollowStarSprite(int size = 256, float halfWidth = 0.042f)
         {
             var tex = NewTexture(size, size);
             const int numVertices = 10;
@@ -208,7 +208,7 @@ namespace DoubleMouse
                 {
                     float px = (x + 0.5f) / size;
                     float dist = SignedDistancePolygon(new Vector2(px, py), poly);
-                    float d = Mathf.Abs(dist) - 0.042f;
+                    float d = Mathf.Abs(dist) - halfWidth;
                     byte aByte = AlphaToByte(0.5f - d / aa);
                     pixels[y * size + x] = new Color32(255, 255, 255, aByte);
                 }
@@ -217,6 +217,11 @@ namespace DoubleMouse
             tex.SetPixels32(pixels);
             tex.Apply();
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        public static Sprite CreateThinHollowStarSprite(int size = 512)
+        {
+            return CreateHollowStarSprite(size, 0.021f);
         }
 
         public static Sprite CreateTriangleSprite(int size = 96)
