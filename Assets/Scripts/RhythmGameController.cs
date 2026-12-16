@@ -155,7 +155,7 @@ namespace DoubleMouse
         private const float BorderGradSpan = 2400f;
         private const float EdgeGlowDuration = 0.28f;
         private const float EdgeGlowPeakAlpha = 0.06f;
-        private const float EdgeGlowWidth = 208f;
+        private const float EdgeGlowWidth = 104f;
 
         private const float PerfectWindow = 0.095f;
         private const float GreatWindow = 0.175f;
