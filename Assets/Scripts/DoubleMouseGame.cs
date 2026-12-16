@@ -442,7 +442,7 @@ namespace DoubleMouse
                     break;
 
                 case ScreenState.Playing:
-                    _rhythmController?.Tick(_leftSensitivity, _rightSensitivity, _tapAssistPercent, _longAssistPercent);
+                    _rhythmController?.Tick(_leftSensitivity, _rightSensitivity, _tapAssistPercent, _longAssistPercent, _borderGradAngle);
                     break;
 
                 case ScreenState.Result:
@@ -1649,7 +1649,7 @@ namespace DoubleMouse
                 new Color32(0, 240, 255, 255),
                 new Color32(255, 0, 255, 255)
             );
-            var gradImg = CreateImage("RotatingGradient", _sharedBorderRoot.transform, gradSprite, Color.white);
+            var gradImg = CreateImage("RotatingGradient", _sharedBorderRoot.transform, gradSprite, new Color(1f, 1f, 1f, 0.80f));
             gradImg.raycastTarget = false;
             _sharedBorderGradRect = gradImg.rectTransform;
             _sharedBorderGradRect.anchoredPosition = Vector2.zero;
@@ -1878,7 +1878,7 @@ namespace DoubleMouse
             _resultPanel.SetActive(next == ScreenState.Result);
             if (_sharedBorderRoot != null)
             {
-                _sharedBorderRoot.SetActive(next == ScreenState.Title || next == ScreenState.SongSelect || next == ScreenState.Result);
+                _sharedBorderRoot.SetActive(true);
             }
 
             if (next != ScreenState.Playing)

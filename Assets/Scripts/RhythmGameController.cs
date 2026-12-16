@@ -102,6 +102,47 @@ namespace DoubleMouse
             public Image LineImage;
         }
 
+        private sealed class QuadGradientEffect : BaseMeshEffect
+        {
+            private Color _bl = Color.white;
+            private Color _tl = Color.white;
+            private Color _tr = Color.white;
+            private Color _br = Color.white;
+
+            public void SetCorners(Color bl, Color tl, Color tr, Color br)
+            {
+                _bl = bl;
+                _tl = tl;
+                _tr = tr;
+                _br = br;
+                if (graphic != null)
+                {
+                    graphic.SetVerticesDirty();
+                }
+            }
+
+            public override void ModifyMesh(VertexHelper vh)
+            {
+                if (!IsActive() || graphic == null) return;
+                Rect r = graphic.rectTransform.rect;
+                float w = Mathf.Max(1e-4f, r.width);
+                float h = Mathf.Max(1e-4f, r.height);
+                UIVertex v = default;
+                int count = vh.currentVertCount;
+                for (int i = 0; i < count; i++)
+                {
+                    vh.PopulateUIVertex(ref v, i);
+                    float tx = Mathf.Clamp01((v.position.x - r.xMin) / w);
+                    float ty = Mathf.Clamp01((v.position.y - r.yMin) / h);
+                    Color bot = Color.Lerp(_bl, _br, tx);
+                    Color top = Color.Lerp(_tl, _tr, tx);
+                    Color c = Color.Lerp(bot, top, ty);
+                    v.color *= c;
+                    vh.SetUIVertex(v, i);
+                }
+            }
+        }
+
         // Playfield palette
         private static readonly Color PlayfieldBlack = Color.black;
         private static readonly Color NeonMagenta = new Color32(255, 0, 255, 255);
@@ -109,14 +150,12 @@ namespace DoubleMouse
         private static readonly Color YellowNoteColor = new Color32(246, 255, 0, 255);
         private static readonly Color BlueCursorColor = new Color32(0, 128, 255, 255);
         private static readonly Color OrangeCursorColor = new Color32(255, 166, 50, 255);
-        private static readonly Color EdgeGlowColorC = new Color32(8, 119, 254, 255);
-        private static readonly Color EdgeGlowColorB = new Color32(1, 243, 191, 255);
-        private static readonly Color EdgeGlowColorA = new Color32(255, 184, 28, 255);
-        private static readonly Color32 EdgeGlowSXTop = new Color32(234, 123, 255, 255);
-        private static readonly Color32 EdgeGlowSXBottom = new Color32(61, 245, 249, 255);
+        private static readonly Color BorderGradCyan = new Color32(0, 240, 255, 255);
+        private static readonly Color BorderGradPink = new Color32(255, 0, 255, 255);
+        private const float BorderGradSpan = 2400f;
         private const float EdgeGlowDuration = 0.28f;
-        private const float EdgeGlowPeakAlpha = 0.72f;
-        private const float EdgeGlowWidth = 104f;
+        private const float EdgeGlowPeakAlpha = 0.36f;
+        private const float EdgeGlowWidth = 208f;
 
         private const float PerfectWindow = 0.095f;
         private const float GreatWindow = 0.175f;
@@ -169,8 +208,6 @@ namespace DoubleMouse
         private readonly Sprite _judgeMissSprite;
         private readonly Sprite _edgeGlowLeftSprite;
         private readonly Sprite _edgeGlowRightSprite;
-        private readonly Sprite _edgeGlowSXLeftSprite;
-        private readonly Sprite _edgeGlowSXRightSprite;
         private readonly Sprite[] _countdownSprites = new Sprite[4];
 
         private RectTransform _longOuterLayer;
@@ -191,12 +228,16 @@ namespace DoubleMouse
         private Vector2 _comboBasePos;
         private Text _hudScoreText;
         private RectTransform _progressFill;
-        private readonly List<Image> _borderImages = new List<Image>(6);
+        private Image _cornerBLImg;
+        private Image _cornerTRImg;
+        private float _borderGradAngle;
         private Image _countdownDimOverlay;
         private Image _countdownImage;
         private RectTransform _countdownImageRect;
         private Image _leftEdgeGlowImg;
         private Image _rightEdgeGlowImg;
+        private QuadGradientEffect _leftEdgeGlowGrad;
+        private QuadGradientEffect _rightEdgeGlowGrad;
         private float _edgeGlowTimer;
         private float _edgeGlowStrength;
 
@@ -307,8 +348,6 @@ namespace DoubleMouse
             _judgeMissSprite = LoadSpriteFromResources("UI/Judge_Miss");
             _edgeGlowLeftSprite = ProceduralSprites.CreateEdgeGlowSprite(128, 4, true);
             _edgeGlowRightSprite = ProceduralSprites.CreateEdgeGlowSprite(128, 4, false);
-            _edgeGlowSXLeftSprite = ProceduralSprites.CreateVerticalGradientEdgeGlowSprite(128, 128, true, EdgeGlowSXTop, EdgeGlowSXBottom);
-            _edgeGlowSXRightSprite = ProceduralSprites.CreateVerticalGradientEdgeGlowSprite(128, 128, false, EdgeGlowSXTop, EdgeGlowSXBottom);
             _countdownSprites[0] = LoadSpriteFromResources("UI/Countdown_3");
             _countdownSprites[1] = LoadSpriteFromResources("UI/Countdown_2");
             _countdownSprites[2] = LoadSpriteFromResources("UI/Countdown_1");
@@ -337,8 +376,9 @@ namespace DoubleMouse
             leftGlowRect.anchorMin = new Vector2(0f, 0f);
             leftGlowRect.anchorMax = new Vector2(0f, 1f);
             leftGlowRect.pivot = new Vector2(0f, 0.5f);
-            leftGlowRect.offsetMin = new Vector2(24f, 24f);
-            leftGlowRect.offsetMax = new Vector2(24f + EdgeGlowWidth, -24f);
+            leftGlowRect.offsetMin = new Vector2(30f, 30f);
+            leftGlowRect.offsetMax = new Vector2(30f + EdgeGlowWidth, -30f);
+            _leftEdgeGlowGrad = _leftEdgeGlowImg.gameObject.AddComponent<QuadGradientEffect>();
 
             _rightEdgeGlowImg = CreateImage("RightEdgeGlow", _panel.transform, _edgeGlowRightSprite, new Color(1f, 1f, 1f, 0f));
             _rightEdgeGlowImg.raycastTarget = false;
@@ -346,8 +386,9 @@ namespace DoubleMouse
             rightGlowRect.anchorMin = new Vector2(1f, 0f);
             rightGlowRect.anchorMax = new Vector2(1f, 1f);
             rightGlowRect.pivot = new Vector2(1f, 0.5f);
-            rightGlowRect.offsetMin = new Vector2(-24f - EdgeGlowWidth, 24f);
-            rightGlowRect.offsetMax = new Vector2(-24f, -24f);
+            rightGlowRect.offsetMin = new Vector2(-30f - EdgeGlowWidth, 30f);
+            rightGlowRect.offsetMax = new Vector2(-30f, -30f);
+            _rightEdgeGlowGrad = _rightEdgeGlowImg.gameObject.AddComponent<QuadGradientEffect>();
 
             _longOuterLayer = CreateLayer("LongOuterLayer", _panel.transform);
             _longInnerLayer = CreateLayer("LongInnerLayer", _panel.transform);
@@ -377,40 +418,32 @@ namespace DoubleMouse
             _orangeCrosshair = orangeCrossImg.rectTransform;
             _orangeCrosshair.sizeDelta = new Vector2(96f, 96f);
 
-            // Difficulty-colored border (24px) + corner triangles
-            _borderImages.Clear();
-            _borderImages.Add(CreateBorderEdge("BorderTop", 0f, 1f, 1f, 1f, new Vector2(0f, -12f), new Vector2(0f, 24f)));
-            _borderImages.Add(CreateBorderEdge("BorderBottom", 0f, 0f, 1f, 0f, new Vector2(0f, 12f), new Vector2(0f, 24f)));
-            _borderImages.Add(CreateBorderEdge("BorderLeft", 0f, 0f, 0f, 1f, new Vector2(12f, 0f), new Vector2(24f, 0f)));
-            _borderImages.Add(CreateBorderEdge("BorderRight", 1f, 0f, 1f, 1f, new Vector2(-12f, 0f), new Vector2(24f, 0f)));
+            // Corner triangles synced with shared rotating border
+            _cornerBLImg = CreateImage("CornerBL", _panel.transform, _cornerTriangleSprite, NeonMagenta);
+            _cornerBLImg.raycastTarget = false;
+            _cornerBLImg.rectTransform.anchorMin = Vector2.zero;
+            _cornerBLImg.rectTransform.anchorMax = Vector2.zero;
+            _cornerBLImg.rectTransform.pivot = Vector2.zero;
+            _cornerBLImg.rectTransform.anchoredPosition = new Vector2(42f, 42f);
+            _cornerBLImg.rectTransform.sizeDelta = new Vector2(104f, 104f);
 
-            var blTri = CreateImage("CornerBL", _panel.transform, _cornerTriangleSprite, NeonMagenta);
-            blTri.raycastTarget = false;
-            blTri.rectTransform.anchorMin = Vector2.zero;
-            blTri.rectTransform.anchorMax = Vector2.zero;
-            blTri.rectTransform.pivot = Vector2.zero;
-            blTri.rectTransform.anchoredPosition = new Vector2(42f, 42f);
-            blTri.rectTransform.sizeDelta = new Vector2(104f, 104f);
-            _borderImages.Add(blTri);
+            _cornerTRImg = CreateImage("CornerTR", _panel.transform, _cornerTriangleSprite, NeonMagenta);
+            _cornerTRImg.raycastTarget = false;
+            _cornerTRImg.rectTransform.anchorMin = Vector2.one;
+            _cornerTRImg.rectTransform.anchorMax = Vector2.one;
+            _cornerTRImg.rectTransform.pivot = Vector2.zero;
+            _cornerTRImg.rectTransform.anchoredPosition = new Vector2(-42f, -42f);
+            _cornerTRImg.rectTransform.sizeDelta = new Vector2(104f, 104f);
+            _cornerTRImg.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 180f);
 
-            var trTri = CreateImage("CornerTR", _panel.transform, _cornerTriangleSprite, NeonMagenta);
-            trTri.raycastTarget = false;
-            trTri.rectTransform.anchorMin = Vector2.one;
-            trTri.rectTransform.anchorMax = Vector2.one;
-            trTri.rectTransform.pivot = Vector2.zero;
-            trTri.rectTransform.anchoredPosition = new Vector2(-42f, -42f);
-            trTri.rectTransform.sizeDelta = new Vector2(104f, 104f);
-            trTri.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 180f);
-            _borderImages.Add(trTri);
-
-            // Top progress bar under top border
+            // Top progress bar under shared 30px border
             var progBg = CreateImage("ProgressBg", _panel.transform, null, new Color(1f, 1f, 1f, 0.14f));
             progBg.raycastTarget = false;
             progBg.rectTransform.anchorMin = new Vector2(0f, 1f);
             progBg.rectTransform.anchorMax = new Vector2(1f, 1f);
             progBg.rectTransform.pivot = new Vector2(0f, 1f);
-            progBg.rectTransform.anchoredPosition = new Vector2(24f, -24f);
-            progBg.rectTransform.sizeDelta = new Vector2(-48f, 5f);
+            progBg.rectTransform.anchoredPosition = new Vector2(30f, -30f);
+            progBg.rectTransform.sizeDelta = new Vector2(-60f, 5f);
 
             var progFill = CreateImage("ProgressFill", progBg.transform, null, CyanNoteColor);
             progFill.raycastTarget = false;
@@ -443,18 +476,6 @@ namespace DoubleMouse
             _countdownImage.raycastTarget = false;
             _countdownImageRect = _countdownImage.rectTransform;
             _countdownImage.gameObject.SetActive(false);
-        }
-
-        private Image CreateBorderEdge(string name, float axMin, float ayMin, float axMax, float ayMax, Vector2 pos, Vector2 size)
-        {
-            var img = CreateImage(name, _panel.transform, null, NeonMagenta);
-            img.raycastTarget = false;
-            var r = img.rectTransform;
-            r.anchorMin = new Vector2(axMin, ayMin);
-            r.anchorMax = new Vector2(axMax, ayMax);
-            r.anchoredPosition = pos;
-            r.sizeDelta = size;
-            return img;
         }
 
         public float GetBaseApproachTime(SongMetadata song, RhythmDifficulty difficulty)
@@ -546,13 +567,8 @@ namespace DoubleMouse
             _edgeGlowTimer = 0f;
             _edgeGlowStrength = 0f;
             ApplyEdgeGlowVisual();
+            UpdateCornerTriangleColors();
             UpdateCrosshairVisuals();
-
-            Color borderCol = RhythmDifficultyInfo.GetPlayfieldBorderColor(difficulty);
-            for (int i = 0; i < _borderImages.Count; i++)
-            {
-                if (_borderImages[i] != null) _borderImages[i].color = borderCol;
-            }
 
             string dispTitle = !string.IsNullOrEmpty(_currentSong.title) ? _currentSong.title : _currentSong.id;
             string diffText = RhythmDifficultyInfo.GetFileKey(difficulty);
@@ -595,9 +611,11 @@ namespace DoubleMouse
             CleanupLiveObjects();
         }
 
-        public void Tick(float leftSensitivity, float rightSensitivity, float tapAssistPercent = 0f, float longAssistPercent = 0f)
+        public void Tick(float leftSensitivity, float rightSensitivity, float tapAssistPercent = 0f, float longAssistPercent = 0f, float borderGradAngle = 0f)
         {
             if (!_isPlaying) return;
+            _borderGradAngle = borderGradAngle;
+            UpdateCornerTriangleColors();
 
             if (!_songStarted)
             {
@@ -1696,6 +1714,30 @@ namespace DoubleMouse
             PlayHitSfx();
         }
 
+        private static Color SampleBorderGradientColor(float x, float y, float angleDeg)
+        {
+            float rad = angleDeg * Mathf.Deg2Rad;
+            float localX = x * Mathf.Cos(rad) - y * Mathf.Sin(rad);
+            float t = Mathf.Clamp01(0.5f + localX / BorderGradSpan);
+            return Color.Lerp(BorderGradCyan, BorderGradPink, t);
+        }
+
+        private void UpdateCornerTriangleColors()
+        {
+            if (_cornerBLImg != null)
+            {
+                Color c = SampleBorderGradientColor(-870f, -450f, _borderGradAngle);
+                c.a = 0.80f;
+                _cornerBLImg.color = c;
+            }
+            if (_cornerTRImg != null)
+            {
+                Color c = SampleBorderGradientColor(870f, 450f, _borderGradAngle);
+                c.a = 0.80f;
+                _cornerTRImg.color = c;
+            }
+        }
+
         private void TriggerEdgeGlow(float strength)
         {
             _edgeGlowTimer = EdgeGlowDuration;
@@ -1715,25 +1757,27 @@ namespace DoubleMouse
 
             float norm = Mathf.Clamp01(_edgeGlowTimer / EdgeGlowDuration);
             float alpha = EdgeGlowPeakAlpha * _edgeGlowStrength * Mathf.Pow(norm, 1.5f);
+            var tint = new Color(1f, 1f, 1f, alpha);
+            _leftEdgeGlowImg.color = tint;
+            _rightEdgeGlowImg.color = tint;
 
-            if (_score >= 95000)
+            if (_leftEdgeGlowGrad != null)
             {
-                _leftEdgeGlowImg.sprite = _edgeGlowSXLeftSprite;
-                _rightEdgeGlowImg.sprite = _edgeGlowSXRightSprite;
-                var col = new Color(1f, 1f, 1f, alpha);
-                _leftEdgeGlowImg.color = col;
-                _rightEdgeGlowImg.color = col;
+                _leftEdgeGlowGrad.SetCorners(
+                    SampleBorderGradientColor(-930f, -510f, _borderGradAngle),
+                    SampleBorderGradientColor(-930f, 510f, _borderGradAngle),
+                    SampleBorderGradientColor(-930f + EdgeGlowWidth, 510f, _borderGradAngle),
+                    SampleBorderGradientColor(-930f + EdgeGlowWidth, -510f, _borderGradAngle)
+                );
             }
-            else
+            if (_rightEdgeGlowGrad != null)
             {
-                _leftEdgeGlowImg.sprite = _edgeGlowLeftSprite;
-                _rightEdgeGlowImg.sprite = _edgeGlowRightSprite;
-                Color baseCol = _score >= 80000
-                    ? EdgeGlowColorA
-                    : (_score >= 65000 ? EdgeGlowColorB : EdgeGlowColorC);
-                var col = new Color(baseCol.r, baseCol.g, baseCol.b, alpha);
-                _leftEdgeGlowImg.color = col;
-                _rightEdgeGlowImg.color = col;
+                _rightEdgeGlowGrad.SetCorners(
+                    SampleBorderGradientColor(930f - EdgeGlowWidth, -510f, _borderGradAngle),
+                    SampleBorderGradientColor(930f - EdgeGlowWidth, 510f, _borderGradAngle),
+                    SampleBorderGradientColor(930f, 510f, _borderGradAngle),
+                    SampleBorderGradientColor(930f, -510f, _borderGradAngle)
+                );
             }
         }
 
