@@ -545,11 +545,15 @@
       </div>
       <div class="two-col">
         <button type="button" id="pasteBtn" class="mini-btn" title="現在拍を起点に貼り付け (Ctrl/Cmd+V)">貼付</button>
-        <button type="button" id="pasteMirrorBtn" class="mini-btn" title="左右座標＆色を反転して貼り付け (Ctrl/Cmd+Shift+V)">反転貼付</button>
+        <button type="button" id="flipHandBtn" class="mini-btn" title="選択ノーツの色を入れ替え (F)">色入替</button>
       </div>
       <div class="two-col">
-        <button type="button" id="flipHandBtn" class="mini-btn" title="選択ノーツの色を入れ替え (F)">色入替</button>
+        <button type="button" id="pasteMirrorBtn" class="mini-btn" title="左右座標＆色を反転して貼り付け (Ctrl/Cmd+Shift+V)">左右貼付</button>
+        <button type="button" id="pasteFlipYBtn" class="mini-btn" title="上下座標を反転して貼り付け (Ctrl/Cmd+Alt/Option+V / Shift併用で上下左右)">上下貼付</button>
+      </div>
+      <div class="two-col">
         <button type="button" id="mirrorXBtn" class="mini-btn" title="選択ノーツを左右反転 (M)">左右反転</button>
+        <button type="button" id="mirrorYBtn" class="mini-btn" title="選択ノーツを上下反転 (N)">上下反転</button>
       </div>
 
       <div class="speed-box">
@@ -1184,7 +1188,7 @@
     }
   }
 
-  function pasteClipboard(mirror = false) {
+  function pasteClipboard(mirrorX = false, mirrorY = false) {
     if (clipboard.length === 0) {
       setStatus("クリップボードが空です");
       return;
@@ -1196,9 +1200,9 @@
 
     for (const item of clipboard) {
       const b = Math.min(maxBeat(), Math.round((anchorBeat + item.relBeat) * 10000) / 10000);
-      const gx = mirror ? (GRID_COLS - 1 - item.gx) : item.gx;
-      const gy = item.gy;
-      const hand = mirror ? (1 - item.hand) : item.hand;
+      const gx = mirrorX ? (GRID_COLS - 1 - item.gx) : item.gx;
+      const gy = mirrorY ? (GRID_ROWS - 1 - item.gy) : item.gy;
+      const hand = mirrorX ? (1 - item.hand) : item.hand;
       const u = gridToUnity(gx, gy);
 
       let newLid = 0;
@@ -1231,7 +1235,10 @@
     selectedNotes = new Set(newlyPasted);
     sortNotes();
     renderAll();
-    setStatus(`${newlyPasted.length} ノーツを${mirror ? "左右・色反転して" : ""}貼り付けました`);
+    const modeLabel = (mirrorX && mirrorY)
+      ? "上下左右・色反転して"
+      : (mirrorX ? "左右・色反転して" : (mirrorY ? "上下反転して" : ""));
+    setStatus(`${newlyPasted.length} ノーツを${modeLabel}貼り付けました`);
   }
 
   function transformSelectedNotes(fn, label) {
@@ -2791,10 +2798,12 @@
 
   document.getElementById("copyBtn").addEventListener("click", () => copySelection(false));
   document.getElementById("cutBtn").addEventListener("click", () => copySelection(true));
-  document.getElementById("pasteBtn").addEventListener("click", () => pasteClipboard(false));
-  document.getElementById("pasteMirrorBtn").addEventListener("click", () => pasteClipboard(true));
+  document.getElementById("pasteBtn").addEventListener("click", () => pasteClipboard(false, false));
+  document.getElementById("pasteMirrorBtn").addEventListener("click", () => pasteClipboard(true, false));
+  document.getElementById("pasteFlipYBtn").addEventListener("click", () => pasteClipboard(false, true));
   document.getElementById("flipHandBtn").addEventListener("click", () => transformSelectedNotes(n => { n.hand = 1 - n.hand; }, "色入替"));
   document.getElementById("mirrorXBtn").addEventListener("click", () => transformSelectedNotes(n => { n.gx = GRID_COLS - 1 - n.gx; }, "左右反転"));
+  document.getElementById("mirrorYBtn").addEventListener("click", () => transformSelectedNotes(n => { n.gy = GRID_ROWS - 1 - n.gy; }, "上下反転"));
 
   document.getElementById("markInBtn").addEventListener("click", () => {
     rangeStartBeat = currentBeat;
@@ -2895,9 +2904,9 @@
       copySelection(true);
       return;
     }
-    if (mod && key === "v") {
+    if (mod && (key === "v" || e.code === "KeyV")) {
       e.preventDefault();
-      pasteClipboard(e.shiftKey);
+      pasteClipboard(e.shiftKey, e.altKey);
       return;
     }
 
@@ -2917,12 +2926,16 @@
       boxSelectModeBtn.classList.toggle("cyan-active", boxSelectMode);
       return;
     }
-    if (key === "f") {
+    if (key === "f" && !mod) {
       transformSelectedNotes(n => { n.hand = 1 - n.hand; }, "色入替");
       return;
     }
-    if (key === "m") {
+    if (key === "m" && !mod) {
       transformSelectedNotes(n => { n.gx = GRID_COLS - 1 - n.gx; }, "左右反転");
+      return;
+    }
+    if (key === "n" && !mod) {
+      transformSelectedNotes(n => { n.gy = GRID_ROWS - 1 - n.gy; }, "上下反転");
       return;
     }
     if (key === "i") {
