@@ -32,7 +32,8 @@ namespace DoubleMouse
             None,
             MouseAssign,
             Sensitivity,
-            NoteSpeed
+            NoteSpeed,
+            AimAssist
         }
 
         private enum CaptureTarget
@@ -50,6 +51,8 @@ namespace DoubleMouse
         private const string LeftSensKey = "DM_LeftSens";
         private const string RightSensKey = "DM_RightSens";
         private const string RhythmSpeedKey = "DM_RhythmSpeed";
+        private const string TapAssistKey = "DM_TapAssist";
+        private const string LongAssistKey = "DM_LongAssist";
         private const string LastDiffKey = "DM_LastDifficulty";
         private const string LastSongIdKey = "DM_LastSongId";
 
@@ -92,6 +95,12 @@ namespace DoubleMouse
         private Sprite _titleDoubleClickSprite;
         private Sprite _leftTriSprite;
         private Sprite _rightTriSprite;
+        private Sprite _settingsCardBgSprite;
+        private Sprite _settingsButtonBgSprite;
+        private Sprite _settingsButtonBgSlicedSprite;
+        private Sprite _settingsSliderTrackSprite;
+        private Sprite _settingsSliderHandleSprite;
+        private Sprite _settingsValueBoxSprite;
         private readonly Sprite[] _diffEmblemSprites = new Sprite[RhythmDifficultyInfo.Count];
         private readonly Dictionary<string, Sprite> _jacketCache = new Dictionary<string, Sprite>();
 
@@ -165,6 +174,7 @@ namespace DoubleMouse
         private GameObject _mouseAssignCard;
         private GameObject _sensitivityCard;
         private GameObject _noteSpeedCard;
+        private GameObject _aimAssistCard;
 
         // Mouse Assign Modal UI
         private Image _leftActivityDot;
@@ -184,7 +194,14 @@ namespace DoubleMouse
 
         // Note Speed Modal UI
         private Text _noteSpeedLabel;
+        private Text _noteSpeedValueText;
         private Slider _noteSpeedSlider;
+
+        // Aim Assist Modal UI
+        private Text _tapAssistValueText;
+        private Slider _tapAssistSlider;
+        private Text _longAssistValueText;
+        private Slider _longAssistSlider;
 
         // Gameplay Controller
         private RhythmGameController _rhythmController;
@@ -212,6 +229,8 @@ namespace DoubleMouse
         private float _leftSensitivity = 1.25f;
         private float _rightSensitivity = 1.25f;
         private float _rhythmApproachSpeed = 1.0f;
+        private float _tapAssistPercent = 0f;
+        private float _longAssistPercent = 0f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
@@ -266,6 +285,13 @@ namespace DoubleMouse
             _leftTriSprite = ProceduralSprites.CreateDiagonalTriangleSprite(1280, 720, true);
             _rightTriSprite = ProceduralSprites.CreateDiagonalTriangleSprite(1280, 720, false);
 
+            _settingsCardBgSprite = LoadSlicedSpriteFromResources("UI/Settings_CardBg", new Vector4(36f, 36f, 36f, 36f));
+            _settingsButtonBgSprite = LoadSpriteFromResources("UI/Settings_ButtonBg");
+            _settingsButtonBgSlicedSprite = LoadSlicedSpriteFromResources("UI/Settings_ButtonBg", new Vector4(45f, 16f, 45f, 16f));
+            _settingsSliderTrackSprite = LoadSpriteFromResources("UI/Settings_SliderTrack");
+            _settingsSliderHandleSprite = LoadSpriteFromResources("UI/Settings_SliderHandle");
+            _settingsValueBoxSprite = LoadSlicedSpriteFromResources("UI/Settings_ValueBox", new Vector4(16f, 14f, 16f, 14f));
+
             for (int i = 0; i < RhythmDifficultyInfo.Count; i++)
             {
                 var diff = (RhythmDifficulty)i;
@@ -284,6 +310,8 @@ namespace DoubleMouse
             _leftSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(LeftSensKey, 1.25f), 0.2f, 4.0f);
             _rightSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(RightSensKey, 1.25f), 0.2f, 4.0f);
             _rhythmApproachSpeed = Mathf.Clamp(PlayerPrefs.GetFloat(RhythmSpeedKey, 1.0f), 0.5f, 2.5f);
+            _tapAssistPercent = Mathf.Clamp(Mathf.Round(PlayerPrefs.GetFloat(TapAssistKey, 0f)), 0f, 100f);
+            _longAssistPercent = Mathf.Clamp(Mathf.Round(PlayerPrefs.GetFloat(LongAssistKey, 0f)), 0f, 100f);
             _selectedDifficulty = RhythmDifficulty.Stardust;
 
             ReloadSongList();
@@ -383,7 +411,7 @@ namespace DoubleMouse
                     break;
 
                 case ScreenState.Playing:
-                    _rhythmController?.Tick(_leftSensitivity, _rightSensitivity);
+                    _rhythmController?.Tick(_leftSensitivity, _rightSensitivity, _tapAssistPercent, _longAssistPercent);
                     break;
 
                 case ScreenState.Result:
@@ -878,9 +906,8 @@ namespace DoubleMouse
             var speedTabBtn = CreateSpriteButton("NoteSpeedTabBtn", _songSelectPanel.transform, rightSlantSprite, "ノーツ速度", new Vector2(365f, -460f), new Vector2(410f, 160f), 40);
             speedTabBtn.onClick.AddListener(() => OpenModal(ModalType.NoteSpeed));
 
-            var volTabBtn = CreateSpriteButton("VolumeTabBtn", _songSelectPanel.transform, rightSlantSprite, "音量設定", new Vector2(740f, -460f), new Vector2(410f, 160f), 40);
-            // Per user request: pressing Volume Settings does nothing ("音量設定は押しても何も起きなくてOK")
-            volTabBtn.onClick.AddListener(() => { });
+            var assistTabBtn = CreateSpriteButton("AssistTabBtn", _songSelectPanel.transform, rightSlantSprite, "アシスト設定", new Vector2(740f, -460f), new Vector2(410f, 160f), 36);
+            assistTabBtn.onClick.AddListener(() => OpenModal(ModalType.AimAssist));
 
             // Center hexagon Start button overlapping the bottom bar
             var startHexBtn = CreateSpriteButton("HexStartBtn", _songSelectPanel.transform, _hexButtonSprite, "スタート", new Vector2(0f, -380f), new Vector2(500f, 320f), 88);
@@ -1091,22 +1118,23 @@ namespace DoubleMouse
             BuildMouseAssignModal();
             BuildSensitivityModal();
             BuildNoteSpeedModal();
+            BuildAimAssistModal();
         }
 
         private void BuildMouseAssignModal()
         {
-            _mouseAssignCard = CreateModalCard("MouseAssignCard", new Vector2(880f, 520f), "マウス認識");
+            _mouseAssignCard = CreateModalCard("MouseAssignCard", new Vector2(860f, 540f), "マウス認識");
             var t = _mouseAssignCard.transform;
 
             // Left mouse row
-            _leftActivityDot = CreateImage("LeftDot", t, _circleSprite, BlueMouseColor);
-            _leftActivityDot.rectTransform.anchoredPosition = new Vector2(-390f, 110f);
-            _leftActivityDot.rectTransform.sizeDelta = new Vector2(24f, 24f);
+            _leftActivityDot = CreateImage("LeftDot", t, _circleSprite, new Color32(18, 0, 92, 255));
+            _leftActivityDot.rectTransform.anchoredPosition = new Vector2(-368f, 122f);
+            _leftActivityDot.rectTransform.sizeDelta = new Vector2(26f, 26f);
 
-            CreateText("LeftTitle", t, "左マウス（水色）", new Vector2(-240f, 110f), new Vector2(260f, 48f), 25, BlueMouseColor, FontStyle.Bold, TextAnchor.MiddleLeft);
-            _assignLeftDeviceText = CreateText("LeftDevName", t, "未割り当て", new Vector2(45f, 110f), new Vector2(320f, 48f), 21, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft);
+            CreateText("LeftTitle", t, "左マウス（水色）", new Vector2(-230f, 122f), new Vector2(230f, 48f), 26, Color.white, FontStyle.Bold, TextAnchor.MiddleLeft);
+            _assignLeftDeviceText = CreateSettingsValueBox(t, "LeftDevBox", new Vector2(28f, 122f), new Vector2(300f, 52f), "未割り当て", 20, false);
 
-            var assignLeftBtn = CreateStyledButton("AssignLeftBtn", t, "変更する", new Vector2(305f, 110f), new Vector2(166f, 52f), BlueMouseColor, DarkTextColor, 22);
+            var assignLeftBtn = CreateSettingsActionButton(t, "AssignLeftBtn", "変更する", new Vector2(284f, 122f), new Vector2(164f, 54f), 22, true);
             assignLeftBtn.onClick.AddListener(() =>
             {
                 _captureTarget = CaptureTarget.Left;
@@ -1115,14 +1143,14 @@ namespace DoubleMouse
             });
 
             // Right mouse row
-            _rightActivityDot = CreateImage("RightDot", t, _circleSprite, OrangeMouseColor);
-            _rightActivityDot.rectTransform.anchoredPosition = new Vector2(-390f, 34f);
-            _rightActivityDot.rectTransform.sizeDelta = new Vector2(24f, 24f);
+            _rightActivityDot = CreateImage("RightDot", t, _circleSprite, new Color32(18, 0, 92, 255));
+            _rightActivityDot.rectTransform.anchoredPosition = new Vector2(-368f, 48f);
+            _rightActivityDot.rectTransform.sizeDelta = new Vector2(26f, 26f);
 
-            CreateText("RightTitle", t, "右マウス（黄色）", new Vector2(-240f, 34f), new Vector2(260f, 48f), 25, OrangeMouseColor, FontStyle.Bold, TextAnchor.MiddleLeft);
-            _assignRightDeviceText = CreateText("RightDevName", t, "未割り当て", new Vector2(45f, 34f), new Vector2(320f, 48f), 21, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft);
+            CreateText("RightTitle", t, "右マウス（黄色）", new Vector2(-230f, 48f), new Vector2(230f, 48f), 26, Color.white, FontStyle.Bold, TextAnchor.MiddleLeft);
+            _assignRightDeviceText = CreateSettingsValueBox(t, "RightDevBox", new Vector2(28f, 48f), new Vector2(300f, 52f), "未割り当て", 20, false);
 
-            var assignRightBtn = CreateStyledButton("AssignRightBtn", t, "変更する", new Vector2(305f, 34f), new Vector2(166f, 52f), OrangeMouseColor, DarkTextColor, 22);
+            var assignRightBtn = CreateSettingsActionButton(t, "AssignRightBtn", "変更する", new Vector2(284f, 48f), new Vector2(164f, 54f), 22, true);
             assignRightBtn.onClick.AddListener(() =>
             {
                 _captureTarget = CaptureTarget.Right;
@@ -1130,23 +1158,23 @@ namespace DoubleMouse
                 RefreshMouseAssignModalUI();
             });
 
-            _assignCaptureHintText = CreateText("CaptureHint", t, "", new Vector2(0f, -34f), new Vector2(800f, 44f), 22, YellowButtonColor, FontStyle.Bold, TextAnchor.MiddleCenter);
+            _assignCaptureHintText = CreateText("CaptureHint", t, "", new Vector2(0f, -18f), new Vector2(780f, 44f), 22, new Color32(255, 248, 160, 255), FontStyle.Bold, TextAnchor.MiddleCenter);
 
-            var swapBtn = CreateStyledButton("SwapBtn", t, "左右を入れ替え", new Vector2(-150f, -104f), new Vector2(250f, 56f), SecondaryBtnColor, Color.white, 23);
+            var swapBtn = CreateSettingsActionButton(t, "SwapBtn", "左右を入れ替え", new Vector2(-145f, -82f), new Vector2(250f, 56f), 23, false);
             swapBtn.onClick.AddListener(() =>
             {
                 MultiMouseInput.SwapLeftRight();
                 RefreshMouseAssignModalUI();
             });
 
-            var reinitBtn = CreateStyledButton("ReinitBtn", t, "マウス再検出", new Vector2(150f, -104f), new Vector2(250f, 56f), SecondaryBtnColor, Color.white, 23);
+            var reinitBtn = CreateSettingsActionButton(t, "ReinitBtn", "マウス再検出", new Vector2(145f, -82f), new Vector2(250f, 56f), 23, false);
             reinitBtn.onClick.AddListener(() =>
             {
                 MultiMouseInput.Initialize();
                 RefreshMouseAssignModalUI();
             });
 
-            var permBtn = CreateStyledButton("ModalPermBtn", t, "入力監視の権限をリクエスト (Mac)", new Vector2(-180f, -192f), new Vector2(360f, 54f), new Color32(140, 48, 48, 255), Color.white, 20);
+            var permBtn = CreateSettingsActionButton(t, "ModalPermBtn", "入力監視の権限 (Mac)", new Vector2(-280f, -184f), new Vector2(230f, 54f), 18, false);
             permBtn.onClick.AddListener(() =>
             {
                 MultiMouseInput.RequestPermission();
@@ -1155,34 +1183,36 @@ namespace DoubleMouse
             });
             _modalPermBtnObj = permBtn.gameObject;
 
-            var closeBtn = CreateStyledButton("CloseMouseModalBtn", t, "とじる", new Vector2(0f, -192f), new Vector2(240f, 62f), YellowButtonColor, DarkTextColor, 28);
+            var closeBtn = CreateSettingsOkButton(t, "CloseMouseModalBtn", new Vector2(0f, -184f));
             closeBtn.onClick.AddListener(CloseModal);
         }
 
         private void BuildSensitivityModal()
         {
-            _sensitivityCard = CreateModalCard("SensitivityCard", new Vector2(780f, 410f), "感度設定");
+            _sensitivityCard = CreateModalCard("SensitivityCard", new Vector2(800f, 500f), "感度設定");
             var t = _sensitivityCard.transform;
 
-            _leftSensLabel = CreateText("LeftSensLabel", t, $"左（水色）の感度: {_leftSensitivity:0.00}", new Vector2(-190f, 65f), new Vector2(320f, 44f), 24, BlueMouseColor, FontStyle.Bold, TextAnchor.MiddleLeft);
-            _leftSensSlider = CreateSlider(t, new Vector2(150f, 65f), new Vector2(340f, 34f), 0.2f, 4.0f, _leftSensitivity, BlueMouseColor);
+            CreateText("LeftSensTitle", t, "左（水色）の感度", new Vector2(-96f, 98f), new Vector2(290f, 50f), 30, Color.white, FontStyle.Bold, TextAnchor.MiddleRight);
+            _leftSensLabel = CreateSettingsValueBox(t, "LeftSensVal", new Vector2(114f, 98f), new Vector2(124f, 50f), $"{_leftSensitivity:0.00}", 30, true);
+            _leftSensSlider = CreateSettingsSlider(t, new Vector2(0f, 44f), 0.2f, 4.0f, _leftSensitivity, false);
             _leftSensSlider.onValueChanged.AddListener(val =>
             {
                 _leftSensitivity = val;
                 PlayerPrefs.SetFloat(LeftSensKey, _leftSensitivity);
-                _leftSensLabel.text = $"左（水色）の感度: {_leftSensitivity:0.00}";
+                _leftSensLabel.text = $"{_leftSensitivity:0.00}";
             });
 
-            _rightSensLabel = CreateText("RightSensLabel", t, $"右（黄色）の感度: {_rightSensitivity:0.00}", new Vector2(-190f, -15f), new Vector2(320f, 44f), 24, OrangeMouseColor, FontStyle.Bold, TextAnchor.MiddleLeft);
-            _rightSensSlider = CreateSlider(t, new Vector2(150f, -15f), new Vector2(340f, 34f), 0.2f, 4.0f, _rightSensitivity, OrangeMouseColor);
+            CreateText("RightSensTitle", t, "右（黄色）の感度", new Vector2(-96f, -30f), new Vector2(290f, 50f), 30, Color.white, FontStyle.Bold, TextAnchor.MiddleRight);
+            _rightSensLabel = CreateSettingsValueBox(t, "RightSensVal", new Vector2(114f, -30f), new Vector2(124f, 50f), $"{_rightSensitivity:0.00}", 30, true);
+            _rightSensSlider = CreateSettingsSlider(t, new Vector2(0f, -82f), 0.2f, 4.0f, _rightSensitivity, false);
             _rightSensSlider.onValueChanged.AddListener(val =>
             {
                 _rightSensitivity = val;
                 PlayerPrefs.SetFloat(RightSensKey, _rightSensitivity);
-                _rightSensLabel.text = $"右（黄色）の感度: {_rightSensitivity:0.00}";
+                _rightSensLabel.text = $"{_rightSensitivity:0.00}";
             });
 
-            var resetBtn = CreateStyledButton("ResetSensBtn", t, "初期値 (1.25)", new Vector2(-145f, -125f), new Vector2(220f, 56f), SecondaryBtnColor, Color.white, 22);
+            var resetBtn = CreateSettingsActionButton(t, "ResetSensBtn", "初期値", new Vector2(-265f, -174f), new Vector2(160f, 60f), 24, false);
             resetBtn.onClick.AddListener(() =>
             {
                 _leftSensitivity = 1.25f;
@@ -1191,22 +1221,25 @@ namespace DoubleMouse
                 PlayerPrefs.SetFloat(RightSensKey, _rightSensitivity);
                 _leftSensSlider.SetValueWithoutNotify(_leftSensitivity);
                 _rightSensSlider.SetValueWithoutNotify(_rightSensitivity);
-                _leftSensLabel.text = $"左（水色）の感度: {_leftSensitivity:0.00}";
-                _rightSensLabel.text = $"右（黄色）の感度: {_rightSensitivity:0.00}";
+                _leftSensLabel.text = $"{_leftSensitivity:0.00}";
+                _rightSensLabel.text = $"{_rightSensitivity:0.00}";
             });
 
-            var closeBtn = CreateStyledButton("CloseSensModalBtn", t, "とじる", new Vector2(135f, -125f), new Vector2(240f, 62f), YellowButtonColor, DarkTextColor, 28);
+            var closeBtn = CreateSettingsOkButton(t, "CloseSensModalBtn", new Vector2(0f, -174f));
             closeBtn.onClick.AddListener(CloseModal);
         }
 
         private void BuildNoteSpeedModal()
         {
-            _noteSpeedCard = CreateModalCard("NoteSpeedCard", new Vector2(780f, 360f), "ノーツ速度");
+            _noteSpeedCard = CreateModalCard("NoteSpeedCard", new Vector2(800f, 500f), "ノーツ速度");
             var t = _noteSpeedCard.transform;
 
-            _noteSpeedLabel = CreateText("NoteSpeedLabel", t, "", new Vector2(0f, 52f), new Vector2(680f, 48f), 26, CyanArrowColor, FontStyle.Bold, TextAnchor.MiddleCenter);
+            CreateText("NoteSpeedTitle", t, "ノーツ速度", new Vector2(-98f, 74f), new Vector2(260f, 50f), 32, Color.white, FontStyle.Bold, TextAnchor.MiddleRight);
+            _noteSpeedValueText = CreateSettingsValueBox(t, "NoteSpeedVal", new Vector2(104f, 74f), new Vector2(130f, 52f), $"{_rhythmApproachSpeed:0.00}", 32, true);
+            var unitTxt = CreateText("NoteSpeedUnit", t, "x", new Vector2(192f, 74f), new Vector2(40f, 50f), 32, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft);
+            unitTxt.font = _resultFont;
 
-            _noteSpeedSlider = CreateSlider(t, new Vector2(0f, -12f), new Vector2(540f, 36f), 0.5f, 2.5f, _rhythmApproachSpeed, CyanArrowColor);
+            _noteSpeedSlider = CreateSettingsSlider(t, new Vector2(0f, 10f), 0.5f, 2.5f, _rhythmApproachSpeed, false);
             _noteSpeedSlider.onValueChanged.AddListener(val =>
             {
                 _rhythmApproachSpeed = val;
@@ -1214,7 +1247,9 @@ namespace DoubleMouse
                 UpdateNoteSpeedLabel();
             });
 
-            var resetBtn = CreateStyledButton("ResetSpeedBtn", t, "初期値 (1.00x)", new Vector2(-145f, -108f), new Vector2(220f, 56f), SecondaryBtnColor, Color.white, 22);
+            _noteSpeedLabel = CreateText("NoteSpeedLabel", t, "", new Vector2(0f, -56f), new Vector2(640f, 44f), 24, Color.white, FontStyle.Bold, TextAnchor.MiddleCenter);
+
+            var resetBtn = CreateSettingsActionButton(t, "ResetSpeedBtn", "初期値", new Vector2(-265f, -174f), new Vector2(160f, 60f), 24, false);
             resetBtn.onClick.AddListener(() =>
             {
                 _rhythmApproachSpeed = 1.0f;
@@ -1223,13 +1258,54 @@ namespace DoubleMouse
                 UpdateNoteSpeedLabel();
             });
 
-            var closeBtn = CreateStyledButton("CloseSpeedModalBtn", t, "とじる", new Vector2(135f, -108f), new Vector2(240f, 62f), YellowButtonColor, DarkTextColor, 28);
+            var closeBtn = CreateSettingsOkButton(t, "CloseSpeedModalBtn", new Vector2(0f, -174f));
+            closeBtn.onClick.AddListener(CloseModal);
+        }
+
+        private void BuildAimAssistModal()
+        {
+            _aimAssistCard = CreateModalCard("AimAssistCard", new Vector2(800f, 500f), "エイムアシスト");
+            var t = _aimAssistCard.transform;
+
+            CreateText("TapAssistTitle", t, "タップアシスト", new Vector2(-98f, 98f), new Vector2(280f, 50f), 32, Color.white, FontStyle.Bold, TextAnchor.MiddleRight);
+            _tapAssistValueText = CreateSettingsValueBox(t, "TapAssistVal", new Vector2(100f, 98f), new Vector2(100f, 50f), $"{Mathf.RoundToInt(_tapAssistPercent)}", 32, true);
+            var tapUnit = CreateText("TapAssistUnit", t, "%", new Vector2(180f, 98f), new Vector2(50f, 50f), 32, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft);
+            tapUnit.font = _resultFont;
+
+            _tapAssistSlider = CreateSettingsSlider(t, new Vector2(0f, 44f), 0f, 100f, _tapAssistPercent, true);
+            _tapAssistSlider.onValueChanged.AddListener(val =>
+            {
+                _tapAssistPercent = Mathf.Clamp(Mathf.Round(val), 0f, 100f);
+                PlayerPrefs.SetFloat(TapAssistKey, _tapAssistPercent);
+                _tapAssistValueText.text = $"{Mathf.RoundToInt(_tapAssistPercent)}";
+            });
+
+            CreateText("LongAssistTitle", t, "ロングアシスト", new Vector2(-98f, -30f), new Vector2(280f, 50f), 32, Color.white, FontStyle.Bold, TextAnchor.MiddleRight);
+            _longAssistValueText = CreateSettingsValueBox(t, "LongAssistVal", new Vector2(100f, -30f), new Vector2(100f, 50f), $"{Mathf.RoundToInt(_longAssistPercent)}", 32, true);
+            var longUnit = CreateText("LongAssistUnit", t, "%", new Vector2(180f, -30f), new Vector2(50f, 50f), 32, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft);
+            longUnit.font = _resultFont;
+
+            _longAssistSlider = CreateSettingsSlider(t, new Vector2(0f, -82f), 0f, 100f, _longAssistPercent, true);
+            _longAssistSlider.onValueChanged.AddListener(val =>
+            {
+                _longAssistPercent = Mathf.Clamp(Mathf.Round(val), 0f, 100f);
+                PlayerPrefs.SetFloat(LongAssistKey, _longAssistPercent);
+                _longAssistValueText.text = $"{Mathf.RoundToInt(_longAssistPercent)}";
+            });
+
+            var closeBtn = CreateSettingsOkButton(t, "CloseAimAssistModalBtn", new Vector2(0f, -174f));
             closeBtn.onClick.AddListener(CloseModal);
         }
 
         private GameObject CreateModalCard(string name, Vector2 size, string headerTitle)
         {
-            var cardImg = CreateImage(name, _modalOverlayPanel.transform, _roundedRectSprite, ModalCardColor);
+            bool hasCustomBg = _settingsCardBgSprite != null;
+            var cardImg = CreateImage(
+                name,
+                _modalOverlayPanel.transform,
+                hasCustomBg ? _settingsCardBgSprite : _roundedRectSprite,
+                hasCustomBg ? Color.white : ModalCardColor
+            );
             cardImg.type = Image.Type.Sliced;
             cardImg.rectTransform.anchoredPosition = Vector2.zero;
             cardImg.rectTransform.sizeDelta = size;
@@ -1240,9 +1316,9 @@ namespace DoubleMouse
                 "Header",
                 cardImg.transform,
                 headerTitle,
-                new Vector2(0f, size.y * 0.5f - 54f),
-                new Vector2(size.x - 80f, 64f),
-                36,
+                new Vector2(0f, size.y * 0.5f - 58f),
+                new Vector2(size.x - 80f, 70f),
+                48,
                 Color.white,
                 FontStyle.Bold,
                 TextAnchor.MiddleCenter
@@ -1261,6 +1337,7 @@ namespace DoubleMouse
             _mouseAssignCard.SetActive(type == ModalType.MouseAssign);
             _sensitivityCard.SetActive(type == ModalType.Sensitivity);
             _noteSpeedCard.SetActive(type == ModalType.NoteSpeed);
+            _aimAssistCard.SetActive(type == ModalType.AimAssist);
 
             if (type == ModalType.MouseAssign)
             {
@@ -1270,13 +1347,20 @@ namespace DoubleMouse
             {
                 _leftSensSlider.SetValueWithoutNotify(_leftSensitivity);
                 _rightSensSlider.SetValueWithoutNotify(_rightSensitivity);
-                _leftSensLabel.text = $"左（水色）の感度: {_leftSensitivity:0.00}";
-                _rightSensLabel.text = $"右（黄色）の感度: {_rightSensitivity:0.00}";
+                _leftSensLabel.text = $"{_leftSensitivity:0.00}";
+                _rightSensLabel.text = $"{_rightSensitivity:0.00}";
             }
             else if (type == ModalType.NoteSpeed)
             {
                 _noteSpeedSlider.SetValueWithoutNotify(_rhythmApproachSpeed);
                 UpdateNoteSpeedLabel();
+            }
+            else if (type == ModalType.AimAssist)
+            {
+                _tapAssistSlider.SetValueWithoutNotify(_tapAssistPercent);
+                _longAssistSlider.SetValueWithoutNotify(_longAssistPercent);
+                _tapAssistValueText.text = $"{Mathf.RoundToInt(_tapAssistPercent)}";
+                _longAssistValueText.text = $"{Mathf.RoundToInt(_longAssistPercent)}";
             }
         }
 
@@ -1350,8 +1434,8 @@ namespace DoubleMouse
             _leftActivityGlow = Mathf.Max(0f, _leftActivityGlow - Time.deltaTime * 4f);
             _rightActivityGlow = Mathf.Max(0f, _rightActivityGlow - Time.deltaTime * 4f);
 
-            _leftActivityDot.color = Color.Lerp(new Color(BlueMouseColor.r, BlueMouseColor.g, BlueMouseColor.b, 0.25f), Color.white, _leftActivityGlow);
-            _rightActivityDot.color = Color.Lerp(new Color(OrangeMouseColor.r, OrangeMouseColor.g, OrangeMouseColor.b, 0.25f), Color.white, _rightActivityGlow);
+            _leftActivityDot.color = Color.Lerp(new Color32(18, 0, 92, 255), new Color32(0, 255, 242, 255), _leftActivityGlow);
+            _rightActivityDot.color = Color.Lerp(new Color32(18, 0, 92, 255), new Color32(246, 255, 0, 255), _rightActivityGlow);
 
             _assignLeftDeviceText.text = MultiMouseInput.GetDeviceLabel(MultiMouseInput.LeftDeviceId);
             _assignRightDeviceText.text = MultiMouseInput.GetDeviceLabel(MultiMouseInput.RightDeviceId);
@@ -1383,12 +1467,16 @@ namespace DoubleMouse
 
         private void UpdateNoteSpeedLabel()
         {
+            if (_noteSpeedValueText != null)
+            {
+                _noteSpeedValueText.text = $"{_rhythmApproachSpeed:0.00}";
+            }
             if (_noteSpeedLabel == null) return;
             float baseTime = _rhythmController != null
                 ? _rhythmController.GetBaseApproachTime(CurrentSong, _selectedDifficulty)
                 : RhythmDifficultyInfo.GetDefaultApproachTime(_selectedDifficulty);
             float effTime = Mathf.Clamp(baseTime / Mathf.Clamp(_rhythmApproachSpeed, 0.5f, 2.5f), 0.25f, 2.6f);
-            _noteSpeedLabel.text = $"輪が縮まる速さ: {_rhythmApproachSpeed:0.00}x  ({effTime:0.00}秒)";
+            _noteSpeedLabel.text = $"表示時間: {effTime:0.00}秒";
         }
 
         // =========================================================
@@ -1892,6 +1980,21 @@ namespace DoubleMouse
             return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
         }
 
+        private static Sprite LoadSlicedSpriteFromResources(string resourcePath, Vector4 border)
+        {
+            var baseSprite = LoadSpriteFromResources(resourcePath);
+            if (baseSprite == null || baseSprite.texture == null) return null;
+            return Sprite.Create(
+                baseSprite.texture,
+                baseSprite.rect,
+                new Vector2(0.5f, 0.5f),
+                100f,
+                0,
+                SpriteMeshType.FullRect,
+                border
+            );
+        }
+
         private static Image CreateImage(string name, Transform parent, Sprite sprite, Color color)
         {
             var go = new GameObject(name);
@@ -2034,50 +2137,126 @@ namespace DoubleMouse
             return btn;
         }
 
-        private Slider CreateSlider(Transform parent, Vector2 pos, Vector2 size, float minVal, float maxVal, float initialVal, Color fillColor)
+        private Text CreateSettingsValueBox(Transform parent, string name, Vector2 pos, Vector2 size, string initialValue, int fontSize = 32, bool useQuantico = true)
         {
-            var root = new GameObject("Slider");
+            var boxImg = CreateImage(name, parent, _settingsValueBoxSprite != null ? _settingsValueBoxSprite : _roundedRectSprite, _settingsValueBoxSprite != null ? Color.white : new Color32(18, 0, 92, 255));
+            boxImg.type = Image.Type.Sliced;
+            boxImg.rectTransform.anchoredPosition = pos;
+            boxImg.rectTransform.sizeDelta = size;
+            boxImg.raycastTarget = false;
+
+            var txt = CreateText("Value", boxImg.transform, initialValue, Vector2.zero, size, fontSize, Color.white, useQuantico ? FontStyle.Normal : FontStyle.Bold, TextAnchor.MiddleCenter);
+            if (useQuantico && _resultFont != null)
+            {
+                txt.font = _resultFont;
+            }
+            return txt;
+        }
+
+        private Slider CreateSettingsSlider(Transform parent, Vector2 pos, float minVal, float maxVal, float initialVal, bool wholeNumbers)
+        {
+            var root = new GameObject("SettingsSlider");
             root.transform.SetParent(parent, false);
             var rootRect = root.AddComponent<RectTransform>();
             rootRect.anchoredPosition = pos;
-            rootRect.sizeDelta = size;
+            rootRect.sizeDelta = new Vector2(600f, 60f);
 
             var slider = root.AddComponent<Slider>();
             slider.minValue = minVal;
             slider.maxValue = maxVal;
+            slider.wholeNumbers = wholeNumbers;
+            slider.direction = Slider.Direction.LeftToRight;
             slider.value = initialVal;
 
-            var bg = CreateImage("Background", root.transform, _roundedRectSprite, new Color32(64, 42, 102, 255));
-            bg.type = Image.Type.Sliced;
-            bg.rectTransform.anchorMin = new Vector2(0f, 0.30f);
-            bg.rectTransform.anchorMax = new Vector2(1f, 0.70f);
-            bg.rectTransform.offsetMin = Vector2.zero;
-            bg.rectTransform.offsetMax = Vector2.zero;
-
-            var fillArea = new GameObject("Fill Area");
-            fillArea.transform.SetParent(root.transform, false);
-            var fillAreaRect = fillArea.AddComponent<RectTransform>();
-            fillAreaRect.anchorMin = new Vector2(0f, 0.30f);
-            fillAreaRect.anchorMax = new Vector2(1f, 0.70f);
-            fillAreaRect.offsetMin = Vector2.zero;
-            fillAreaRect.offsetMax = Vector2.zero;
-
-            var fill = CreateImage("Fill", fillArea.transform, _roundedRectSprite, fillColor);
-            fill.type = Image.Type.Sliced;
-            StretchFull(fill.rectTransform);
-            slider.fillRect = fill.rectTransform;
+            var track = CreateImage("Background", root.transform, _settingsSliderTrackSprite != null ? _settingsSliderTrackSprite : _roundedRectSprite, _settingsSliderTrackSprite != null ? Color.white : new Color32(18, 0, 92, 255));
+            track.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+            track.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+            track.rectTransform.anchoredPosition = Vector2.zero;
+            track.rectTransform.sizeDelta = new Vector2(0f, 30f);
+            track.raycastTarget = true;
 
             var handleArea = new GameObject("Handle Slide Area");
             handleArea.transform.SetParent(root.transform, false);
             var handleAreaRect = handleArea.AddComponent<RectTransform>();
             StretchFull(handleAreaRect);
+            handleAreaRect.offsetMin = new Vector2(20f, 0f);
+            handleAreaRect.offsetMax = new Vector2(-20f, 0f);
 
-            var handle = CreateImage("Handle", handleArea.transform, _circleSprite, Color.white);
-            handle.rectTransform.sizeDelta = new Vector2(32f, 32f);
+            var handle = CreateImage("Handle", handleArea.transform, _settingsSliderHandleSprite != null ? _settingsSliderHandleSprite : _circleSprite, _settingsSliderHandleSprite != null ? Color.white : new Color32(221, 1, 255, 255));
+            handle.rectTransform.sizeDelta = new Vector2(100f, 60f);
+            handle.raycastTarget = true;
+
             slider.handleRect = handle.rectTransform;
             slider.targetGraphic = handle;
 
+            var colors = slider.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1.08f, 1.08f, 1.08f, 1f);
+            colors.pressedColor = new Color(0.88f, 0.88f, 0.88f, 1f);
+            colors.selectedColor = Color.white;
+            slider.colors = colors;
+
             return slider;
+        }
+
+        private Button CreateSettingsOkButton(Transform parent, string name, Vector2 pos)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var rect = go.AddComponent<RectTransform>();
+            rect.anchoredPosition = pos;
+            rect.sizeDelta = new Vector2(300f, 90f);
+
+            var img = go.AddComponent<Image>();
+            img.sprite = _settingsButtonBgSprite != null ? _settingsButtonBgSprite : _roundedRectSprite;
+            img.type = _settingsButtonBgSprite != null ? Image.Type.Simple : Image.Type.Sliced;
+            img.color = _settingsButtonBgSprite != null ? Color.white : new Color32(221, 1, 255, 255);
+
+            var btn = go.AddComponent<Button>();
+            ApplyButtonColors(btn);
+
+            var txt = CreateText("Label", go.transform, "OK!!", Vector2.zero, new Vector2(300f, 90f), 44, Color.white, FontStyle.Normal, TextAnchor.MiddleCenter);
+            if (_resultFont != null)
+            {
+                txt.font = _resultFont;
+            }
+            return btn;
+        }
+
+        private Button CreateSettingsActionButton(Transform parent, string name, string label, Vector2 pos, Vector2 size, int fontSize, bool magenta = false)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var rect = go.AddComponent<RectTransform>();
+            rect.anchoredPosition = pos;
+            rect.sizeDelta = size;
+
+            var img = go.AddComponent<Image>();
+            if (magenta && _settingsButtonBgSlicedSprite != null)
+            {
+                img.sprite = _settingsButtonBgSlicedSprite;
+                img.type = Image.Type.Sliced;
+                img.pixelsPerUnitMultiplier = 90f / Mathf.Max(1f, size.y);
+                img.color = Color.white;
+            }
+            else if (!magenta && _settingsValueBoxSprite != null)
+            {
+                img.sprite = _settingsValueBoxSprite;
+                img.type = Image.Type.Sliced;
+                img.color = Color.white;
+            }
+            else
+            {
+                img.sprite = _roundedRectSprite;
+                img.type = Image.Type.Sliced;
+                img.color = magenta ? new Color32(221, 1, 255, 255) : new Color32(18, 0, 92, 255);
+            }
+
+            var btn = go.AddComponent<Button>();
+            ApplyButtonColors(btn);
+
+            CreateText("Label", go.transform, label, Vector2.zero, size, fontSize, Color.white, FontStyle.Bold, TextAnchor.MiddleCenter);
+            return btn;
         }
     }
 }

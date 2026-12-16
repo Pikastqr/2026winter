@@ -64,6 +64,7 @@ namespace DoubleMouse
             public int Hand;
             public float StartTime;
             public float EndTime;
+            public bool StartJudged;
             public readonly List<RhythmNoteData> Nodes = new List<RhythmNoteData>(8);
             public GameObject OuterObj;
             public GameObject InnerObj;
@@ -121,6 +122,12 @@ namespace DoubleMouse
 
         private const float ComboJumpDuration = 0.13f;
         private const float ComboJumpHeight = 16f;
+
+        private const float TapAssistMaxLeadTime = 0.45f;
+        private const float TapAssistChordSlack = 0.12f;
+        private const float TapAssistMaxSlowFactor = 0.2f;
+        private const float LongAssistMaxAngleDeg = 45f;
+        private const float SmoothVelTau = 0.035f;
 
         private readonly RectTransform _canvasRect;
         private readonly GameObject _panel;
@@ -206,6 +213,8 @@ namespace DoubleMouse
 
         private Vector2 _bluePos;
         private Vector2 _orangePos;
+        private Vector2 _blueSmoothVel;
+        private Vector2 _orangeSmoothVel;
         private float _bluePulse;
         private float _orangePulse;
 
@@ -491,6 +500,8 @@ namespace DoubleMouse
 
             _bluePos = new Vector2(-360f, -40f);
             _orangePos = new Vector2(360f, -40f);
+            _blueSmoothVel = Vector2.zero;
+            _orangeSmoothVel = Vector2.zero;
             _bluePulse = 0f;
             _orangePulse = 0f;
             UpdateCrosshairVisuals();
@@ -529,13 +540,15 @@ namespace DoubleMouse
         {
             _isPlaying = false;
             _waitingForTransition = false;
+            _blueSmoothVel = Vector2.zero;
+            _orangeSmoothVel = Vector2.zero;
             if (_countdownDimOverlay != null) _countdownDimOverlay.gameObject.SetActive(false);
             if (_countdownImage != null) _countdownImage.gameObject.SetActive(false);
             _musicSource.Stop();
             CleanupLiveObjects();
         }
 
-        public void Tick(float leftSensitivity, float rightSensitivity)
+        public void Tick(float leftSensitivity, float rightSensitivity, float tapAssistPercent = 0f, float longAssistPercent = 0f)
         {
             if (!_isPlaying) return;
 
@@ -583,8 +596,10 @@ namespace DoubleMouse
 
             if (hasLeft)
             {
-                _bluePos.x = Mathf.Clamp(_bluePos.x + leftState.DeltaX * leftSensitivity, -halfW, halfW);
-                _bluePos.y = Mathf.Clamp(_bluePos.y - leftState.DeltaY * leftSensitivity, -halfH, halfH);
+                Vector2 rawLeftDelta = new Vector2(leftState.DeltaX * leftSensitivity, -leftState.DeltaY * leftSensitivity);
+                Vector2 leftDelta = ApplyAimAssist(0, _bluePos, rawLeftDelta, leftState.RightDown, tapAssistPercent, longAssistPercent, ref _blueSmoothVel);
+                _bluePos.x = Mathf.Clamp(_bluePos.x + leftDelta.x, -halfW, halfW);
+                _bluePos.y = Mathf.Clamp(_bluePos.y + leftDelta.y, -halfH, halfH);
 
                 // Left mouse (Cyan): Right click = Tap/Long, Left click = Critical
                 if (leftState.RightClickedThisFrame)
@@ -601,8 +616,10 @@ namespace DoubleMouse
 
             if (hasRight)
             {
-                _orangePos.x = Mathf.Clamp(_orangePos.x + rightState.DeltaX * rightSensitivity, -halfW, halfW);
-                _orangePos.y = Mathf.Clamp(_orangePos.y - rightState.DeltaY * rightSensitivity, -halfH, halfH);
+                Vector2 rawRightDelta = new Vector2(rightState.DeltaX * rightSensitivity, -rightState.DeltaY * rightSensitivity);
+                Vector2 rightDelta = ApplyAimAssist(1, _orangePos, rawRightDelta, rightState.LeftDown, tapAssistPercent, longAssistPercent, ref _orangeSmoothVel);
+                _orangePos.x = Mathf.Clamp(_orangePos.x + rightDelta.x, -halfW, halfW);
+                _orangePos.y = Mathf.Clamp(_orangePos.y + rightDelta.y, -halfH, halfH);
 
                 // Right mouse (Yellow): Left click = Tap/Long, Right click = Critical
                 if (rightState.LeftClickedThisFrame)
@@ -816,6 +833,17 @@ namespace DoubleMouse
             Vector2 hitPos = new Vector2(best.Data.x, best.Data.y);
 
             best.JudgedStart = true;
+            if (hitType == RhythmNoteType.LongStart && best.Data.longId > 0)
+            {
+                for (int s = 0; s < _liveLongSpans.Count; s++)
+                {
+                    if (_liveLongSpans[s].LongId == best.Data.longId)
+                    {
+                        _liveLongSpans[s].StartJudged = true;
+                        break;
+                    }
+                }
+            }
 
             if (absDt <= PerfectWindow)
             {
@@ -1897,6 +1925,183 @@ namespace DoubleMouse
             txt.verticalOverflow = VerticalWrapMode.Overflow;
             txt.raycastTarget = false;
             return txt;
+        }
+
+        private Vector2 ApplyAimAssist(
+            int hand,
+            Vector2 cursorPos,
+            Vector2 rawDelta,
+            bool primaryHeld,
+            float tapAssistPercent,
+            float longAssistPercent,
+            ref Vector2 smoothVel)
+        {
+            float decay = Mathf.Exp(-Time.deltaTime / SmoothVelTau);
+            smoothVel = smoothVel * decay + rawDelta;
+
+            Vector2 delta = rawDelta;
+
+            if (longAssistPercent > 0f && primaryHeld && delta.sqrMagnitude > 1e-6f)
+            {
+                if (TryGetActiveLongAssistDirection(hand, cursorPos, out Vector2 laneDir))
+                {
+                    float maxAngleDeg = LongAssistMaxAngleDeg * Mathf.Clamp01(longAssistPercent / 100f);
+                    Vector2 dirVec = smoothVel.sqrMagnitude > 4f ? smoothVel : delta;
+                    if (Vector2.Angle(dirVec, laneDir) <= maxAngleDeg)
+                    {
+                        float proj = Mathf.Max(0f, Vector2.Dot(delta, laneDir));
+                        delta = laneDir * proj;
+                    }
+                }
+            }
+
+            if (tapAssistPercent > 0f && delta.sqrMagnitude > 1e-6f)
+            {
+                if (IsInTapAssistZone(hand, cursorPos))
+                {
+                    float strength = Mathf.Clamp01(tapAssistPercent / 100f);
+                    float speedMult = Mathf.Lerp(1.0f, TapAssistMaxSlowFactor, strength);
+                    delta *= speedMult;
+                }
+            }
+
+            return delta;
+        }
+
+        private static bool IsTapAssistNoteType(RhythmNoteType ntype, int longId)
+        {
+            if (ntype == RhythmNoteType.Tap ||
+                ntype == RhythmNoteType.Critical ||
+                ntype == RhythmNoteType.LongStart ||
+                ntype == RhythmNoteType.LongEndCritical)
+            {
+                return true;
+            }
+            return ntype == RhythmNoteType.Long && longId <= 0;
+        }
+
+        private bool IsInTapAssistZone(int hand, Vector2 cursorPos)
+        {
+            float leadWindow = Mathf.Max(GoodWindow, Mathf.Min(TapAssistMaxLeadTime, _effectiveApproachTime * 0.65f));
+            float earliestTime = float.MaxValue;
+            bool hasCandidate = false;
+
+            for (int i = 0; i < _liveNotes.Count; i++)
+            {
+                var ln = _liveNotes[i];
+                if (ln.JudgedStart || ln.Finished || ln.Data.hand != hand) continue;
+                if (!IsTapAssistNoteType((RhythmNoteType)ln.Data.type, ln.Data.longId)) continue;
+
+                float remain = ln.Data.time - _songTime;
+                if (remain < -GoodWindow || remain > leadWindow) continue;
+
+                if (ln.Data.time < earliestTime)
+                {
+                    earliestTime = ln.Data.time;
+                    hasCandidate = true;
+                }
+            }
+
+            if (!hasCandidate) return false;
+
+            float radiusSq = HitRadius * HitRadius;
+            float cutoffTime = earliestTime + TapAssistChordSlack;
+            for (int i = 0; i < _liveNotes.Count; i++)
+            {
+                var ln = _liveNotes[i];
+                if (ln.JudgedStart || ln.Finished || ln.Data.hand != hand) continue;
+                if (!IsTapAssistNoteType((RhythmNoteType)ln.Data.type, ln.Data.longId)) continue;
+
+                float remain = ln.Data.time - _songTime;
+                if (remain < -GoodWindow || ln.Data.time > cutoffTime) continue;
+
+                Vector2 notePos = new Vector2(ln.Data.x, ln.Data.y);
+                if ((cursorPos - notePos).sqrMagnitude <= radiusSq)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool TryGetActiveLongAssistDirection(int hand, Vector2 cursorPos, out Vector2 laneDir)
+        {
+            float followRadiusSq = LongFollowRadius * LongFollowRadius;
+
+            for (int i = 0; i < _liveLongSpans.Count; i++)
+            {
+                var span = _liveLongSpans[i];
+                if (span.Hand != hand || span.Nodes.Count < 2) continue;
+                if (_songTime > span.EndTime + 0.05f) continue;
+                if (!span.StartJudged && _songTime < span.StartTime) continue;
+
+                int segIdx = 0;
+                if (_songTime > span.Nodes[0].time)
+                {
+                    segIdx = span.Nodes.Count - 2;
+                    for (int n = 0; n < span.Nodes.Count - 1; n++)
+                    {
+                        if (_songTime <= span.Nodes[n + 1].time + 1e-4f)
+                        {
+                            segIdx = n;
+                            break;
+                        }
+                    }
+                }
+
+                Vector2 a = new Vector2(span.Nodes[segIdx].x, span.Nodes[segIdx].y);
+                Vector2 b = new Vector2(span.Nodes[segIdx + 1].x, span.Nodes[segIdx + 1].y);
+                Vector2 ab = b - a;
+                if (ab.sqrMagnitude < 1f) continue;
+
+                if (DistanceToSegmentSq(cursorPos, a, b) <= followRadiusSq)
+                {
+                    laneDir = ab.normalized;
+                    return true;
+                }
+            }
+
+            for (int i = 0; i < _liveNotes.Count; i++)
+            {
+                var ln = _liveNotes[i];
+                if (!ln.Holding || ln.Finished || ln.Data.hand != hand) continue;
+                var ntype = (RhythmNoteType)ln.Data.type;
+                if (ntype != RhythmNoteType.Long || ln.Data.longId > 0) continue;
+
+                GetLongPoints(ln.Data, _tmpPathPoints);
+                if (_tmpPathPoints.Count < 2) continue;
+
+                float totalDur = Mathf.Max(0.1f, ln.Data.endTime - ln.Data.time);
+                float progress = Mathf.Clamp01((_songTime - ln.Data.time) / totalDur);
+                int segCount = _tmpPathPoints.Count - 1;
+                float scaled = Mathf.Clamp(progress * segCount, 0f, segCount - 1e-4f);
+                int segIdx = Mathf.FloorToInt(scaled);
+
+                Vector2 a = _tmpPathPoints[segIdx];
+                Vector2 b = _tmpPathPoints[segIdx + 1];
+                Vector2 ab = b - a;
+                if (ab.sqrMagnitude < 1f) continue;
+
+                if (DistanceToSegmentSq(cursorPos, a, b) <= followRadiusSq)
+                {
+                    laneDir = ab.normalized;
+                    return true;
+                }
+            }
+
+            laneDir = Vector2.zero;
+            return false;
+        }
+
+        private static float DistanceToSegmentSq(Vector2 p, Vector2 a, Vector2 b)
+        {
+            Vector2 ab = b - a;
+            float lenSq = ab.sqrMagnitude;
+            if (lenSq < 1e-6f) return (p - a).sqrMagnitude;
+            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / lenSq);
+            Vector2 proj = a + ab * t;
+            return (p - proj).sqrMagnitude;
         }
 
         private static void UpdateLine(RectTransform line, Vector2 from, Vector2 to, float thickness)
