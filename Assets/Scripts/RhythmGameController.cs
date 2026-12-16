@@ -126,6 +126,8 @@ namespace DoubleMouse
         private const float TapAssistMaxLeadTime = 0.45f;
         private const float TapAssistChordSlack = 0.12f;
         private const float TapAssistMaxSlowFactor = 0.2f;
+        private const float TapAssistRingVisualRadius = 124f * 0.455f;
+        private const float TapAssistStarVisualRadius = 141f * 0.452f;
         private const float LongAssistMaxAngleDeg = 45f;
         private const float SmoothVelTau = 0.035f;
 
@@ -2004,19 +2006,21 @@ namespace DoubleMouse
 
             if (!hasCandidate) return false;
 
-            float radiusSq = HitRadius * HitRadius;
             float cutoffTime = earliestTime + TapAssistChordSlack;
             for (int i = 0; i < _liveNotes.Count; i++)
             {
                 var ln = _liveNotes[i];
                 if (ln.JudgedStart || ln.Finished || ln.Data.hand != hand) continue;
-                if (!IsTapAssistNoteType((RhythmNoteType)ln.Data.type, ln.Data.longId)) continue;
+                var ntype = (RhythmNoteType)ln.Data.type;
+                if (!IsTapAssistNoteType(ntype, ln.Data.longId)) continue;
 
                 float remain = ln.Data.time - _songTime;
                 if (remain < -GoodWindow || ln.Data.time > cutoffTime) continue;
 
+                bool isStar = (ntype == RhythmNoteType.Critical || ntype == RhythmNoteType.LongEndCritical);
+                float visualRadius = isStar ? TapAssistStarVisualRadius : TapAssistRingVisualRadius;
                 Vector2 notePos = new Vector2(ln.Data.x, ln.Data.y);
-                if ((cursorPos - notePos).sqrMagnitude <= radiusSq)
+                if ((cursorPos - notePos).sqrMagnitude <= visualRadius * visualRadius)
                 {
                     return true;
                 }

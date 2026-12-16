@@ -2183,7 +2183,7 @@ namespace DoubleMouse
             handleAreaRect.offsetMax = new Vector2(-20f, 0f);
 
             var handle = CreateImage("Handle", handleArea.transform, _settingsSliderHandleSprite != null ? _settingsSliderHandleSprite : _circleSprite, _settingsSliderHandleSprite != null ? Color.white : new Color32(221, 1, 255, 255));
-            handle.rectTransform.sizeDelta = new Vector2(100f, 60f);
+            handle.rectTransform.sizeDelta = new Vector2(100f, 0f);
             handle.raycastTarget = true;
 
             slider.handleRect = handle.rectTransform;
