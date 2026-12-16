@@ -2,7 +2,7 @@
   "songId": "pikaMusic",
   "difficulty": "Nova",
   "approachTime": 0.76,
-  "bpm": 136.0,
-  "beatOffset": 0.0,
+  "bpm": 136,
+  "beatOffset": 0,
   "notes": []
 }
