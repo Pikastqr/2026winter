@@ -953,23 +953,38 @@ namespace DoubleMouse
             );
             songNextArrow.onClick.AddListener(() => CycleSong(-1));
 
-            // Bottom 4 blue slanted setting buttons (created before hexagon so hexagon layers in front)
+            // Bottom gray corner caps behind the 4 slanted setting buttons (non-clickable) + 4 gapless blue buttons
+            Color grayFill = new Color32(108, 114, 128, 255);
+            Color grayBorder = new Color32(54, 58, 69, 255);
+            var leftCornerSprite = ProceduralSprites.CreateBorderedParallelogramSprite(276, 320, 0f, 34f / 138f, 0f, 1f, 22f, grayFill, grayBorder);
+            var rightCornerSprite = ProceduralSprites.CreateBorderedParallelogramSprite(276, 320, 104f / 138f, 1f, 0f, 1f, 22f, grayFill, grayBorder);
+
+            var leftCornerCap = CreateImage("LeftCornerCap", _songSelectPanel.transform, leftCornerSprite, Color.white);
+            leftCornerCap.rectTransform.anchoredPosition = new Vector2(-891f, -460f);
+            leftCornerCap.rectTransform.sizeDelta = new Vector2(138f, 160f);
+            leftCornerCap.raycastTarget = false;
+
+            var rightCornerCap = CreateImage("RightCornerCap", _songSelectPanel.transform, rightCornerSprite, Color.white);
+            rightCornerCap.rectTransform.anchoredPosition = new Vector2(891f, -460f);
+            rightCornerCap.rectTransform.sizeDelta = new Vector2(138f, 160f);
+            rightCornerCap.raycastTarget = false;
+
             Color tabFill = new Color32(0, 136, 255, 255);
-            Color tabBorder = new Color32(0, 43, 92, 255);
+            Color tabBorder = new Color32(0, 62, 116, 255);
 
-            var leftSlantSprite = ProceduralSprites.CreateBorderedParallelogramSprite(820, 320, 0.0f, 0.82f, 0.18f, 1.0f, 22f, tabFill, tabBorder);
-            var rightSlantSprite = ProceduralSprites.CreateBorderedParallelogramSprite(820, 320, 0.18f, 1.0f, 0.0f, 0.82f, 22f, tabFill, tabBorder);
+            var leftSlantSprite = ProceduralSprites.CreateBorderedParallelogramSprite(896, 320, 0.0f, 344f / 448f, 104f / 448f, 1.0f, 22f, tabFill, tabBorder);
+            var rightSlantSprite = ProceduralSprites.CreateBorderedParallelogramSprite(896, 320, 104f / 448f, 1.0f, 0.0f, 344f / 448f, 22f, tabFill, tabBorder);
 
-            var mouseRecogBtn = CreateSpriteButton("MouseRecogTabBtn", _songSelectPanel.transform, leftSlantSprite, "マウス認識", new Vector2(-740f, -460f), new Vector2(410f, 160f), 40);
+            var mouseRecogBtn = CreateSpriteButton("MouseRecogTabBtn", _songSelectPanel.transform, leftSlantSprite, "マウス認識", new Vector2(-706f, -460f), new Vector2(448f, 160f), 38, new Vector2(-6f, 10f));
             mouseRecogBtn.onClick.AddListener(() => OpenModal(ModalType.MouseAssign));
 
-            var sensTabBtn = CreateSpriteButton("SensitivityTabBtn", _songSelectPanel.transform, leftSlantSprite, "感度設定", new Vector2(-365f, -460f), new Vector2(410f, 160f), 40);
+            var sensTabBtn = CreateSpriteButton("SensitivityTabBtn", _songSelectPanel.transform, leftSlantSprite, "感度設定", new Vector2(-364f, -460f), new Vector2(448f, 160f), 38, new Vector2(-6f, 10f));
             sensTabBtn.onClick.AddListener(() => OpenModal(ModalType.Sensitivity));
 
-            var speedTabBtn = CreateSpriteButton("NoteSpeedTabBtn", _songSelectPanel.transform, rightSlantSprite, "ノーツ速度", new Vector2(365f, -460f), new Vector2(410f, 160f), 40);
+            var speedTabBtn = CreateSpriteButton("NoteSpeedTabBtn", _songSelectPanel.transform, rightSlantSprite, "ノーツ速度", new Vector2(364f, -460f), new Vector2(448f, 160f), 38, new Vector2(6f, 10f));
             speedTabBtn.onClick.AddListener(() => OpenModal(ModalType.NoteSpeed));
 
-            var assistTabBtn = CreateSpriteButton("AssistTabBtn", _songSelectPanel.transform, rightSlantSprite, "アシスト設定", new Vector2(740f, -460f), new Vector2(410f, 160f), 36);
+            var assistTabBtn = CreateSpriteButton("AssistTabBtn", _songSelectPanel.transform, rightSlantSprite, "アシスト設定", new Vector2(706f, -460f), new Vector2(448f, 160f), 36, new Vector2(6f, 10f));
             assistTabBtn.onClick.AddListener(() => OpenModal(ModalType.AimAssist));
 
             // Center hexagon Start button overlapping the bottom bar
@@ -2478,7 +2493,8 @@ namespace DoubleMouse
             string label,
             Vector2 pos,
             Vector2 size,
-            int fontSize)
+            int fontSize,
+            Vector2 labelOffset = default)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -2494,7 +2510,7 @@ namespace DoubleMouse
             var btn = go.AddComponent<Button>();
             ApplyButtonColors(btn);
 
-            var txt = CreateText("Label", go.transform, label, Vector2.zero, size, fontSize, Color.white, FontStyle.Bold, TextAnchor.MiddleCenter);
+            var txt = CreateText("Label", go.transform, label, labelOffset, size, fontSize, Color.white, FontStyle.Bold, TextAnchor.MiddleCenter);
             return btn;
         }
 
