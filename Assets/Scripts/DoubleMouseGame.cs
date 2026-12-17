@@ -83,6 +83,17 @@ namespace DoubleMouse
         private static readonly Color ModalCardColor = new Color32(28, 18, 48, 248);
         private static readonly Color MenuBlueCursorColor = new Color32(0, 128, 255, 255);
         private static readonly Color MenuOrangeCursorColor = new Color32(255, 166, 50, 255);
+        private static readonly Color MenuCyanNoteColor = new Color32(0, 255, 242, 255);
+        private static readonly Color MenuYellowNoteColor = new Color32(246, 255, 0, 255);
+
+        private sealed class MenuBurstRing
+        {
+            public RectTransform Rect;
+            public Image Image;
+            public float Elapsed;
+            public float Duration;
+            public Color BaseColor;
+        }
 
         private ScreenState _screen = ScreenState.Title;
         private ModalType _modal = ModalType.None;
@@ -94,10 +105,26 @@ namespace DoubleMouse
         private Font _resultFont;
         private Font _quanticoBoldFont;
         private Sprite _crosshairSprite;
+        private Sprite _menuThinRingSprite;
+        private Sprite _menuThinStarSprite;
+        private GraphicRaycaster _canvasRaycaster;
+        private BaseInputModule _eventSystemInputModule;
+        private RectTransform _menuBurstLayer;
+        private readonly List<MenuBurstRing> _menuBursts = new List<MenuBurstRing>(16);
         private Image _menuCursorImg;
         private RectTransform _menuCursorRect;
         private Color _menuCursorColor = MenuBlueCursorColor;
         private float _menuCursorPulse;
+        private Vector2 _menuCursorPos;
+        private bool _virtualMenuActive;
+        private bool _virtualPrimaryDown;
+        private bool _pendingRelockOnRelease;
+        private PointerEventData _virtualPointerData;
+        private readonly List<RaycastResult> _virtualRaycastResults = new List<RaycastResult>(16);
+        private GameObject _virtualHoveredGo;
+        private GameObject _virtualPressedGo;
+        private GameObject _virtualClickGo;
+        private GameObject _virtualDragGo;
         private Sprite _roundedRectSprite;
         private Sprite _circleSprite;
         private Sprite _solidTriSprite;
@@ -340,6 +367,8 @@ namespace DoubleMouse
                 ?? _uiFont;
 
             _crosshairSprite = ProceduralSprites.CreateCrosshairSprite(256);
+            _menuThinRingSprite = ProceduralSprites.CreateThinRingSprite(256);
+            _menuThinStarSprite = ProceduralSprites.CreateThinHollowStarSprite(512);
             _roundedRectSprite = ProceduralSprites.CreateRoundedRectSprite(192, 36);
             _circleSprite = ProceduralSprites.CreateCircleSprite(256);
             _solidTriSprite = ProceduralSprites.CreateTriangleSprite(192);
@@ -405,6 +434,7 @@ namespace DoubleMouse
 
             MultiMouseInput.Initialize();
             SetScreen(ScreenState.Title);
+            ApplyMenuCursorLockForScreen();
             // Open mouse recognition settings modal immediately on game startup
             OpenModal(ModalType.MouseAssign, false);
         }
@@ -413,6 +443,9 @@ namespace DoubleMouse
         {
             if (!hasFocus)
             {
+                DeactivateVirtualMenuPointer();
+                _pendingRelockOnRelease = false;
+                Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
                 if (_menuCursorImg != null) _menuCursorImg.gameObject.SetActive(false);
             }
@@ -420,6 +453,8 @@ namespace DoubleMouse
 
         private void OnDestroy()
         {
+            DeactivateVirtualMenuPointer();
+            _pendingRelockOnRelease = false;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             MultiMouseInput.Shutdown();
@@ -427,6 +462,8 @@ namespace DoubleMouse
 
         private void OnApplicationQuit()
         {
+            DeactivateVirtualMenuPointer();
+            _pendingRelockOnRelease = false;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             MultiMouseInput.Shutdown();
@@ -523,33 +560,86 @@ namespace DoubleMouse
             UpdateMenuCursor();
         }
 
+        private void ApplyMenuCursorLockForScreen()
+        {
+            if (Application.isFocused && MultiMouseInput.HasPermission && MultiMouseInput.ConnectedCount > 0)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+            else
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+        }
+
+        private void EnsureVirtualPointerReady()
+        {
+            if (_eventSystemInputModule == null && EventSystem.current != null)
+            {
+                _eventSystemInputModule = EventSystem.current.GetComponent<BaseInputModule>();
+            }
+            if (_virtualPointerData == null && EventSystem.current != null)
+            {
+                _virtualPointerData = new PointerEventData(EventSystem.current);
+            }
+        }
+
+        private void DeactivateVirtualMenuPointer()
+        {
+            if (_virtualHoveredGo != null && _virtualPointerData != null)
+            {
+                ExecuteEvents.Execute(_virtualHoveredGo, _virtualPointerData, ExecuteEvents.pointerExitHandler);
+            }
+            if (_virtualPressedGo != null && _virtualPointerData != null)
+            {
+                ExecuteEvents.Execute(_virtualPressedGo, _virtualPointerData, ExecuteEvents.pointerUpHandler);
+            }
+            if (_virtualDragGo != null && _virtualPointerData != null)
+            {
+                ExecuteEvents.Execute(_virtualDragGo, _virtualPointerData, ExecuteEvents.endDragHandler);
+            }
+            _virtualHoveredGo = null;
+            _virtualPressedGo = null;
+            _virtualClickGo = null;
+            _virtualDragGo = null;
+            _virtualPrimaryDown = false;
+            _virtualMenuActive = false;
+
+            EnsureVirtualPointerReady();
+            if (_eventSystemInputModule != null && !_eventSystemInputModule.enabled)
+            {
+                _eventSystemInputModule.enabled = true;
+            }
+        }
+
         private void UpdateMenuCursor()
         {
             if (_menuCursorImg == null || _menuCursorRect == null || _canvasRect == null) return;
 
             if (_screen == ScreenState.Playing)
             {
+                DeactivateVirtualMenuPointer();
+                ClearMenuBursts();
+                _pendingRelockOnRelease = false;
                 if (_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(false);
                 return;
             }
 
-            bool hasMouse = TryGetMenuMouseState(out Vector2 screenPos, out bool clicked);
-            bool insideView = Application.isFocused
-                && hasMouse
-                && screenPos.x >= 0f && screenPos.x <= Screen.width
-                && screenPos.y >= 0f && screenPos.y <= Screen.height;
+            UpdateMenuBursts();
 
-            if (!insideView)
-            {
-                Cursor.visible = true;
-                if (_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(false);
-                return;
-            }
+            bool canVirtual = Application.isFocused
+                && MultiMouseInput.HasPermission
+                && MultiMouseInput.ConnectedCount > 0
+                && Cursor.lockState == CursorLockMode.Locked;
 
-            bool leftActive = MultiMouseInput.TryGetLeftState(out var leftState)
-                && (leftState.MovedMagnitude > 0.5f || leftState.LeftClickedThisFrame || leftState.RightClickedThisFrame);
-            bool rightActive = MultiMouseInput.TryGetRightState(out var rightState)
-                && (rightState.MovedMagnitude > 0.5f || rightState.LeftClickedThisFrame || rightState.RightClickedThisFrame);
+            bool hasLeft = MultiMouseInput.TryGetLeftState(out var leftState);
+            bool hasRight = MultiMouseInput.TryGetRightState(out var rightState);
+            bool distinctRight = hasRight && (!hasLeft || MultiMouseInput.RightDeviceId != MultiMouseInput.LeftDeviceId);
+
+            bool leftActive = hasLeft && (leftState.MovedMagnitude > 0.5f || leftState.AnyClickedThisFrame);
+            bool rightActive = distinctRight && (rightState.MovedMagnitude > 0.5f || rightState.AnyClickedThisFrame);
 
             if (leftActive && !rightActive)
             {
@@ -559,9 +649,106 @@ namespace DoubleMouse
             {
                 _menuCursorColor = MenuOrangeCursorColor;
             }
+            else if (leftActive && rightActive)
+            {
+                bool leftDominant = (leftState.MovedMagnitude * _leftSensitivity) >= (rightState.MovedMagnitude * _rightSensitivity);
+                _menuCursorColor = leftDominant ? MenuBlueCursorColor : MenuOrangeCursorColor;
+            }
 
-            if (clicked || (leftActive && (leftState.LeftClickedThisFrame || leftState.RightClickedThisFrame))
-                || (rightActive && (rightState.LeftClickedThisFrame || rightState.RightClickedThisFrame)))
+            if (canVirtual)
+            {
+                _pendingRelockOnRelease = false;
+                EnsureVirtualPointerReady();
+                _virtualMenuActive = true;
+                if (_eventSystemInputModule != null && _eventSystemInputModule.enabled)
+                {
+                    _eventSystemInputModule.enabled = false;
+                }
+
+                Vector2 delta = Vector2.zero;
+                if (hasLeft && leftState.MovedMagnitude > 0f)
+                {
+                    delta += new Vector2(leftState.DeltaX * _leftSensitivity, -leftState.DeltaY * _leftSensitivity);
+                }
+                if (distinctRight && rightState.MovedMagnitude > 0f)
+                {
+                    delta += new Vector2(rightState.DeltaX * _rightSensitivity, -rightState.DeltaY * _rightSensitivity);
+                }
+
+                float maxX = RefWidth * 0.5f - 12f;
+                float maxY = RefHeight * 0.5f - 12f;
+                _menuCursorPos.x = Mathf.Clamp(_menuCursorPos.x + delta.x, -maxX, maxX);
+                _menuCursorPos.y = Mathf.Clamp(_menuCursorPos.y + delta.y, -maxY, maxY);
+
+                Vector3 worldPt = _viewportRect != null ? _viewportRect.TransformPoint(_menuCursorPos) : (Vector3)_menuCursorPos;
+                Vector2 screenPos = RectTransformUtility.WorldToScreenPoint(null, worldPt);
+                if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, screenPos, null, out Vector2 localPt))
+                {
+                    localPt = _menuCursorPos;
+                }
+
+                bool anyBurstClick = SpawnMenuClickBurstsForHands(localPt, hasLeft, leftState, distinctRight, rightState);
+                if (anyBurstClick)
+                {
+                    _menuCursorPulse = 1f;
+                }
+                else
+                {
+                    _menuCursorPulse = Mathf.Max(0f, _menuCursorPulse - Time.unscaledDeltaTime * 7f);
+                }
+
+                _menuCursorRect.anchoredPosition = localPt;
+                _menuCursorRect.localScale = Vector3.one * (1f + _menuCursorPulse * 0.30f);
+                _menuCursorImg.color = _menuCursorColor;
+                if (!_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(true);
+                Cursor.visible = false;
+
+                bool primaryDown = _captureTarget == CaptureTarget.None
+                    && ((hasLeft && leftState.LeftDown) || (distinctRight && rightState.LeftDown));
+                DispatchVirtualPointerUI(screenPos, primaryDown);
+                return;
+            }
+
+            if (_virtualMenuActive)
+            {
+                DeactivateVirtualMenuPointer();
+            }
+
+            bool hasMouse = TryGetMenuMouseState(out Vector2 osScreenPos, out bool osLeftDown, out bool osRightDown, out bool osLeftClicked, out bool osRightClicked);
+            bool insideView = Application.isFocused
+                && hasMouse
+                && osScreenPos.x >= 0f && osScreenPos.x <= Screen.width
+                && osScreenPos.y >= 0f && osScreenPos.y <= Screen.height;
+
+            if (!insideView)
+            {
+                _pendingRelockOnRelease = false;
+                Cursor.visible = true;
+                if (_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(false);
+                return;
+            }
+
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, osScreenPos, null, out Vector2 osLocalPt))
+            {
+                _menuCursorRect.anchoredPosition = osLocalPt;
+            }
+            if (_viewportRect != null && RectTransformUtility.ScreenPointToLocalPointInRectangle(_viewportRect, osScreenPos, null, out Vector2 vpPt))
+            {
+                _menuCursorPos = new Vector2(
+                    Mathf.Clamp(vpPt.x, -RefWidth * 0.5f + 12f, RefWidth * 0.5f - 12f),
+                    Mathf.Clamp(vpPt.y, -RefHeight * 0.5f + 12f, RefHeight * 0.5f - 12f)
+                );
+            }
+
+            bool rawHandBursts = SpawnMenuClickBurstsForHands(osLocalPt, hasLeft, leftState, distinctRight, rightState);
+            if (!rawHandBursts && (osLeftClicked || osRightClicked))
+            {
+                Color noteCol = _menuCursorColor == MenuOrangeCursorColor ? MenuYellowNoteColor : MenuCyanNoteColor;
+                if (osLeftClicked) SpawnMenuBurst(osLocalPt, noteCol, false);
+                if (osRightClicked) SpawnMenuBurst(osLocalPt, noteCol, true);
+            }
+
+            if (rawHandBursts || osLeftClicked || osRightClicked)
             {
                 _menuCursorPulse = 1f;
             }
@@ -570,31 +757,235 @@ namespace DoubleMouse
                 _menuCursorPulse = Mathf.Max(0f, _menuCursorPulse - Time.unscaledDeltaTime * 7f);
             }
 
-            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, screenPos, null, out Vector2 localPt))
-            {
-                _menuCursorRect.anchoredPosition = localPt;
-            }
             _menuCursorRect.localScale = Vector3.one * (1f + _menuCursorPulse * 0.30f);
             _menuCursorImg.color = _menuCursorColor;
             if (!_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(true);
             Cursor.visible = false;
+
+            if (MultiMouseInput.HasPermission && MultiMouseInput.ConnectedCount > 0)
+            {
+                if (osLeftClicked || osRightClicked)
+                {
+                    _pendingRelockOnRelease = true;
+                }
+                if (_pendingRelockOnRelease && !osLeftDown && !osRightDown)
+                {
+                    _pendingRelockOnRelease = false;
+                    Cursor.lockState = CursorLockMode.Locked;
+                    Cursor.visible = false;
+                }
+            }
         }
 
-        private static bool TryGetMenuMouseState(out Vector2 screenPos, out bool clicked)
+        private bool SpawnMenuClickBurstsForHands(
+            Vector2 canvasPos,
+            bool hasLeft,
+            MouseDeviceState leftState,
+            bool distinctRight,
+            MouseDeviceState rightState)
+        {
+            bool spawned = false;
+            if (hasLeft)
+            {
+                if (leftState.RightClickedThisFrame)
+                {
+                    SpawnMenuBurst(canvasPos, MenuCyanNoteColor, false);
+                    spawned = true;
+                }
+                if (leftState.LeftClickedThisFrame)
+                {
+                    SpawnMenuBurst(canvasPos, MenuCyanNoteColor, true);
+                    spawned = true;
+                }
+            }
+            if (distinctRight)
+            {
+                if (rightState.LeftClickedThisFrame)
+                {
+                    SpawnMenuBurst(canvasPos, MenuYellowNoteColor, false);
+                    spawned = true;
+                }
+                if (rightState.RightClickedThisFrame)
+                {
+                    SpawnMenuBurst(canvasPos, MenuYellowNoteColor, true);
+                    spawned = true;
+                }
+            }
+            return spawned;
+        }
+
+        private void SpawnMenuBurst(Vector2 canvasPos, Color color, bool isStar)
+        {
+            if (_menuBurstLayer == null) return;
+            Sprite sprite = isStar ? _menuThinStarSprite : _menuThinRingSprite;
+            if (sprite == null) return;
+
+            float baseSize = 76f;
+            float burstSize = isStar ? baseSize * 1.16f : baseSize;
+            var img = CreateImage("MenuBurst", _menuBurstLayer, sprite, new Color(color.r, color.g, color.b, 0.85f));
+            img.raycastTarget = false;
+            img.rectTransform.anchoredPosition = canvasPos;
+            img.rectTransform.sizeDelta = new Vector2(burstSize, burstSize);
+            img.rectTransform.localScale = Vector3.one * 0.5f;
+            _menuBursts.Add(new MenuBurstRing
+            {
+                Rect = img.rectTransform,
+                Image = img,
+                Elapsed = 0f,
+                Duration = 0.24f,
+                BaseColor = new Color(color.r, color.g, color.b, 0.85f)
+            });
+        }
+
+        private void UpdateMenuBursts()
+        {
+            for (int i = _menuBursts.Count - 1; i >= 0; i--)
+            {
+                var b = _menuBursts[i];
+                b.Elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(b.Elapsed / b.Duration);
+                if (t >= 1f)
+                {
+                    if (b.Rect != null) Destroy(b.Rect.gameObject);
+                    _menuBursts.RemoveAt(i);
+                    continue;
+                }
+                b.Rect.localScale = Vector3.one * Mathf.Lerp(0.55f, 1.55f, 1f - (1f - t) * (1f - t));
+                var c = b.BaseColor;
+                c.a *= (1f - t);
+                b.Image.color = c;
+            }
+        }
+
+        private void ClearMenuBursts()
+        {
+            for (int i = 0; i < _menuBursts.Count; i++)
+            {
+                if (_menuBursts[i].Rect != null) Destroy(_menuBursts[i].Rect.gameObject);
+            }
+            _menuBursts.Clear();
+        }
+
+        private void DispatchVirtualPointerUI(Vector2 screenPos, bool primaryDown)
+        {
+            if (_canvasRaycaster == null) return;
+            EnsureVirtualPointerReady();
+            if (_virtualPointerData == null) return;
+
+            Vector2 prevPos = _virtualPointerData.position;
+            _virtualPointerData.Reset();
+            _virtualPointerData.pointerId = -1;
+            _virtualPointerData.position = screenPos;
+            _virtualPointerData.delta = screenPos - prevPos;
+            _virtualPointerData.button = PointerEventData.InputButton.Left;
+
+            _virtualRaycastResults.Clear();
+            _canvasRaycaster.Raycast(_virtualPointerData, _virtualRaycastResults);
+
+            RaycastResult topHit = _virtualRaycastResults.Count > 0 ? _virtualRaycastResults[0] : default;
+            _virtualPointerData.pointerCurrentRaycast = topHit;
+            GameObject hitGo = topHit.gameObject;
+
+            GameObject newHover = hitGo != null ? ExecuteEvents.GetEventHandler<IPointerEnterHandler>(hitGo) : null;
+            if (newHover != _virtualHoveredGo)
+            {
+                if (_virtualHoveredGo != null)
+                {
+                    ExecuteEvents.Execute(_virtualHoveredGo, _virtualPointerData, ExecuteEvents.pointerExitHandler);
+                }
+                _virtualHoveredGo = newHover;
+                if (_virtualHoveredGo != null)
+                {
+                    ExecuteEvents.Execute(_virtualHoveredGo, _virtualPointerData, ExecuteEvents.pointerEnterHandler);
+                }
+            }
+
+            if (!_virtualPrimaryDown && primaryDown)
+            {
+                _virtualPointerData.pressPosition = screenPos;
+                _virtualPointerData.pointerPressRaycast = topHit;
+                _virtualPointerData.eligibleForClick = true;
+
+                if (hitGo != null)
+                {
+                    _virtualPressedGo = ExecuteEvents.ExecuteHierarchy(hitGo, _virtualPointerData, ExecuteEvents.pointerDownHandler);
+                    _virtualClickGo = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hitGo);
+                    _virtualDragGo = ExecuteEvents.GetEventHandler<IDragHandler>(hitGo);
+                    if (_virtualPressedGo == null)
+                    {
+                        _virtualPressedGo = _virtualClickGo ?? _virtualDragGo;
+                    }
+                    if (_virtualDragGo != null)
+                    {
+                        ExecuteEvents.Execute(_virtualDragGo, _virtualPointerData, ExecuteEvents.initializePotentialDrag);
+                        ExecuteEvents.Execute(_virtualDragGo, _virtualPointerData, ExecuteEvents.beginDragHandler);
+                    }
+                }
+                else
+                {
+                    _virtualPressedGo = null;
+                    _virtualClickGo = null;
+                    _virtualDragGo = null;
+                }
+            }
+            else if (_virtualPrimaryDown && primaryDown)
+            {
+                if (_virtualDragGo != null)
+                {
+                    _virtualPointerData.dragging = true;
+                    ExecuteEvents.Execute(_virtualDragGo, _virtualPointerData, ExecuteEvents.dragHandler);
+                }
+            }
+            else if (_virtualPrimaryDown && !primaryDown)
+            {
+                if (_virtualPressedGo != null)
+                {
+                    ExecuteEvents.Execute(_virtualPressedGo, _virtualPointerData, ExecuteEvents.pointerUpHandler);
+                }
+                if (hitGo != null && _virtualClickGo != null)
+                {
+                    GameObject curClick = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hitGo);
+                    if (curClick == _virtualClickGo)
+                    {
+                        ExecuteEvents.Execute(_virtualClickGo, _virtualPointerData, ExecuteEvents.pointerClickHandler);
+                    }
+                }
+                if (_virtualDragGo != null)
+                {
+                    ExecuteEvents.Execute(_virtualDragGo, _virtualPointerData, ExecuteEvents.endDragHandler);
+                }
+                _virtualPressedGo = null;
+                _virtualClickGo = null;
+                _virtualDragGo = null;
+            }
+
+            _virtualPrimaryDown = primaryDown;
+        }
+
+        private static bool TryGetMenuMouseState(out Vector2 screenPos, out bool leftDown, out bool rightDown, out bool leftClicked, out bool rightClicked)
         {
 #if ENABLE_INPUT_SYSTEM
             if (Mouse.current != null)
             {
                 screenPos = Mouse.current.position.ReadValue();
-                clicked = Mouse.current.leftButton.wasPressedThisFrame || Mouse.current.rightButton.wasPressedThisFrame;
+                leftDown = Mouse.current.leftButton.isPressed;
+                rightDown = Mouse.current.rightButton.isPressed;
+                leftClicked = Mouse.current.leftButton.wasPressedThisFrame;
+                rightClicked = Mouse.current.rightButton.wasPressedThisFrame;
                 return true;
             }
             screenPos = Vector2.zero;
-            clicked = false;
+            leftDown = false;
+            rightDown = false;
+            leftClicked = false;
+            rightClicked = false;
             return false;
 #else
             screenPos = Input.mousePosition;
-            clicked = Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1);
+            leftDown = Input.GetMouseButton(0);
+            rightDown = Input.GetMouseButton(1);
+            leftClicked = Input.GetMouseButtonDown(0);
+            rightClicked = Input.GetMouseButtonDown(1);
             return true;
 #endif
         }
@@ -622,8 +1013,7 @@ namespace DoubleMouse
             if (_screen == ScreenState.Playing)
             {
                 _rhythmController?.StopGame();
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
+                ApplyMenuCursorLockForScreen();
                 StartScreenTransition(ScreenState.SongSelect, CurrentSong, _selectedDifficulty);
             }
             else if (_screen == ScreenState.Result)
@@ -656,17 +1046,19 @@ namespace DoubleMouse
 
         private void EnsureEventSystem()
         {
-            if (FindAnyObjectByType<EventSystem>() != null)
+            var existing = FindAnyObjectByType<EventSystem>();
+            if (existing != null)
             {
+                _eventSystemInputModule = existing.GetComponent<BaseInputModule>();
                 return;
             }
             var esGo = new GameObject("EventSystem");
             DontDestroyOnLoad(esGo);
             esGo.AddComponent<EventSystem>();
 #if ENABLE_INPUT_SYSTEM
-            esGo.AddComponent<InputSystemUIInputModule>();
+            _eventSystemInputModule = esGo.AddComponent<InputSystemUIInputModule>();
 #else
-            esGo.AddComponent<StandaloneInputModule>();
+            _eventSystemInputModule = esGo.AddComponent<StandaloneInputModule>();
 #endif
         }
 
@@ -683,7 +1075,7 @@ namespace DoubleMouse
             scaler.referenceResolution = new Vector2(RefWidth, RefHeight);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
-            canvasGo.AddComponent<GraphicRaycaster>();
+            _canvasRaycaster = canvasGo.AddComponent<GraphicRaycaster>();
             _canvasRect = canvasGo.GetComponent<RectTransform>();
 
             var letterboxBg = CreateImage("LetterboxBg", _canvasRect, null, Color.black);
@@ -710,6 +1102,11 @@ namespace DoubleMouse
             BuildSharedAnimatedBorder();
             BuildTransitionPanel();
             BuildModals();
+
+            var burstLayerGo = new GameObject("MenuBurstLayer");
+            burstLayerGo.transform.SetParent(_canvasRect, false);
+            _menuBurstLayer = burstLayerGo.AddComponent<RectTransform>();
+            StretchFull(_menuBurstLayer);
 
             _menuCursorImg = CreateImage("MenuCrosshairCursor", _canvasRect, _crosshairSprite, _menuCursorColor);
             _menuCursorImg.raycastTarget = false;
@@ -2215,9 +2612,7 @@ namespace DoubleMouse
             if (_resultGoodValueText != null) _resultGoodValueText.text = res.GoodCount.ToString();
             if (_resultMissValueText != null) _resultMissValueText.text = res.MissCount.ToString();
 
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-
+            ApplyMenuCursorLockForScreen();
             StartScreenTransition(ScreenState.Result, FindSongById(res.SongId) ?? CurrentSong, res.Difficulty);
         }
 
@@ -2349,11 +2744,15 @@ namespace DoubleMouse
                 _sharedBorderRoot.SetActive(true);
             }
 
-            if (next != ScreenState.Playing)
+            if (next == ScreenState.Playing)
+            {
+                DeactivateVirtualMenuPointer();
+                ClearMenuBursts();
+            }
+            else
             {
                 _rhythmController?.StopGame();
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
+                ApplyMenuCursorLockForScreen();
             }
 
             if (next != ScreenState.SongSelect)
