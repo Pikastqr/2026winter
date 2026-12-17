@@ -858,7 +858,7 @@ namespace DoubleMouse
             _selectedSongTitleText = CreateText(
                 "SelectedSongTitle",
                 _songSelectPanel.transform,
-                "pikaMusic < BPM 136>",
+                "pikaMusic <BPM 136>",
                 new Vector2(0f, 314f),
                 new Vector2(1400f, 76f),
                 52,
@@ -1111,7 +1111,7 @@ namespace DoubleMouse
 
                 if (_selectedSongTitleText != null)
                 {
-                    string displayLine = $"{title} < BPM {bpm:0.#}>";
+                    string displayLine = $"{title} <BPM {bpm:0.#}>";
                     _selectedSongTitleText.text = displayLine;
                     bool asciiTitle = IsAsciiOnly(displayLine);
                     _selectedSongTitleText.font = asciiTitle ? _quanticoBoldFont : _uiFont;
