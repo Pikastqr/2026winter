@@ -32,7 +32,7 @@ namespace DoubleMouse
         {
             switch (diff)
             {
-                case RhythmDifficulty.Stardust: return "StarDust";
+                case RhythmDifficulty.Stardust: return "Stardust";
                 case RhythmDifficulty.Comet: return "Comet";
                 case RhythmDifficulty.Meteor: return "Meteor";
                 case RhythmDifficulty.Nova: return "Nova";

@@ -187,7 +187,6 @@ namespace DoubleMouse
         private RectTransform _transitionRightRect;
         private Image _transitionLeftImg;
         private Image _transitionRightImg;
-        private Image _loadingDiffBadge;
         private Image _loadingStarFrame;
         private Image _loadingJacketArt;
         private TransitionPhase _transitionPhase = TransitionPhase.None;
@@ -340,7 +339,9 @@ namespace DoubleMouse
             for (int i = 0; i < RhythmDifficultyInfo.Count; i++)
             {
                 var diff = (RhythmDifficulty)i;
-                _diffEmblemSprites[i] = LoadSpriteFromResources($"UI/Diff_{RhythmDifficultyInfo.GetFileKey(diff)}")
+                string key = RhythmDifficultyInfo.GetFileKey(diff);
+                _diffEmblemSprites[i] = LoadSpriteFromResources($"UI/DiffLabel_{key}")
+                    ?? LoadSpriteFromResources($"UI/Diff_{key}")
                     ?? ProceduralSprites.CreateDifficultyEmblemSprite(diff, 256);
             }
 
@@ -494,31 +495,25 @@ namespace DoubleMouse
                 return;
             }
 
-            if (_transitionPhase == TransitionPhase.Closing || _transitionPhase == TransitionPhase.Holding)
+            if (_transitionPhase != TransitionPhase.None)
             {
-                _transitionPhase = TransitionPhase.None;
-                if (_transitionPanel != null) _transitionPanel.SetActive(false);
-                if (_transitionTargetScreen == ScreenState.Result || _transitionTargetScreen == ScreenState.SongSelect)
-                {
-                    SetScreen(_transitionTargetScreen);
-                }
                 return;
             }
 
             if (_screen == ScreenState.Playing)
             {
-                SetScreen(ScreenState.SongSelect);
+                _rhythmController?.StopGame();
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                StartScreenTransition(ScreenState.SongSelect, CurrentSong, _selectedDifficulty);
             }
             else if (_screen == ScreenState.Result)
             {
-                if (_transitionPhase == TransitionPhase.None)
-                {
-                    StartScreenTransition(ScreenState.SongSelect, CurrentSong, _selectedDifficulty);
-                }
+                StartScreenTransition(ScreenState.SongSelect, CurrentSong, _selectedDifficulty);
             }
             else if (_screen == ScreenState.SongSelect)
             {
-                SetScreen(ScreenState.Title);
+                StartScreenTransition(ScreenState.Title, CurrentSong, _selectedDifficulty);
             }
         }
 
@@ -1752,20 +1747,25 @@ namespace DoubleMouse
             StretchFull(_resultBgImage.rectTransform);
             _resultBgImage.raycastTarget = false;
 
-            // Left side: Song Jacket + Difficulty Icon at bottom-right of jacket
+            // Left side: Song Jacket + Difficulty Label overlapping bottom tip of jacket
             BuildJacketDisplay(
                 "ResultJacket",
                 _resultPanel.transform,
-                new Vector2(-522f, 9f),
+                new Vector2(-430f, 83f),
                 599f,
                 538f,
                 out _resultJacketStarFrame,
                 out _resultJacketArt
             );
 
-            _resultDiffEmblem = CreateImage("ResultDiffEmblem", _resultPanel.transform, _diffEmblemSprites[0], Color.white);
-            _resultDiffEmblem.rectTransform.anchoredPosition = new Vector2(-178f, -172f);
-            _resultDiffEmblem.rectTransform.sizeDelta = new Vector2(290f, 290f);
+            Sprite initDiffSprite = _diffEmblemSprites[0];
+            float diffLabelH = 134f;
+            float diffLabelW = initDiffSprite != null
+                ? diffLabelH * (initDiffSprite.rect.width / Mathf.Max(1f, initDiffSprite.rect.height))
+                : 594f;
+            _resultDiffEmblem = CreateImage("ResultDiffEmblem", _resultPanel.transform, initDiffSprite, Color.white);
+            _resultDiffEmblem.rectTransform.anchoredPosition = new Vector2(-430f, -215f);
+            _resultDiffEmblem.rectTransform.sizeDelta = new Vector2(diffLabelW, diffLabelH);
             _resultDiffEmblem.preserveAspect = true;
             _resultDiffEmblem.raycastTarget = false;
 
@@ -1911,7 +1911,13 @@ namespace DoubleMouse
             }
             if (_resultDiffEmblem != null)
             {
-                _resultDiffEmblem.sprite = _diffEmblemSprites[(int)res.Difficulty];
+                Sprite diffSprite = _diffEmblemSprites[(int)res.Difficulty];
+                _resultDiffEmblem.sprite = diffSprite;
+                float h = 134f;
+                float w = diffSprite != null
+                    ? h * (diffSprite.rect.width / Mathf.Max(1f, diffSprite.rect.height))
+                    : 594f;
+                _resultDiffEmblem.rectTransform.sizeDelta = new Vector2(w, h);
             }
 
             string rankKey = res.GetRank();
@@ -1973,12 +1979,6 @@ namespace DoubleMouse
             _transitionRightRect.sizeDelta = new Vector2(RefWidth, RefHeight);
             _transitionRightImg.raycastTarget = false;
 
-            _loadingDiffBadge = CreateImage("LoadingDiffBadge", _transitionRightRect, _diffEmblemSprites[0], Color.white);
-            _loadingDiffBadge.rectTransform.anchoredPosition = new Vector2(245f, -330f);
-            _loadingDiffBadge.rectTransform.sizeDelta = new Vector2(340f, 340f);
-            _loadingDiffBadge.preserveAspect = true;
-            _loadingDiffBadge.raycastTarget = false;
-
             BuildJacketDisplay("LoadingJacket", _transitionRightRect, new Vector2(680f, -250f), 454f, 408f, out _loadingStarFrame, out _loadingJacketArt);
         }
 
@@ -1993,10 +1993,8 @@ namespace DoubleMouse
 
             FadeOutSongPreview();
             _transitionTargetScreen = targetScreen;
-            int diffIdx = (int)difficulty;
             if (_transitionLeftImg != null) _transitionLeftImg.color = RhythmDifficultyInfo.GetLoadingTopLeftColor(difficulty);
             if (_transitionRightImg != null) _transitionRightImg.color = RhythmDifficultyInfo.GetLoadingBottomRightColor(difficulty);
-            if (_loadingDiffBadge != null) _loadingDiffBadge.sprite = _diffEmblemSprites[diffIdx];
             if (_loadingStarFrame != null) _loadingStarFrame.color = Color.white;
             if (_loadingJacketArt != null) _loadingJacketArt.sprite = GetOrBuildJacketSprite(song);
 
