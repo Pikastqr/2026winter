@@ -1093,12 +1093,14 @@ namespace DoubleMouse
 
             if (slot.FrameImg != null)
             {
+                slot.FrameImg.sprite = null;
+                slot.FrameImg.alphaHitTestMinimumThreshold = 0f;
                 slot.FrameImg.sprite = frameSprite;
                 slot.FrameImg.color = tint;
-                slot.FrameImg.alphaHitTestMinimumThreshold =
-                    (slot.EnableAlphaHit && frameSprite != null && frameSprite.texture != null && frameSprite.texture.isReadable)
-                        ? 0.5f
-                        : 0f;
+                if (slot.EnableAlphaHit)
+                {
+                    EnableAlphaHitTest(slot.FrameImg);
+                }
             }
 
             if (useCustomShape)
@@ -2594,7 +2596,14 @@ namespace DoubleMouse
         {
             if (img != null && img.sprite != null && img.sprite.texture != null && img.sprite.texture.isReadable)
             {
-                img.alphaHitTestMinimumThreshold = threshold;
+                try
+                {
+                    img.alphaHitTestMinimumThreshold = threshold;
+                }
+                catch (System.InvalidOperationException)
+                {
+                    // Texture is Crunch-compressed or otherwise disallows alpha hit testing
+                }
             }
         }
 
