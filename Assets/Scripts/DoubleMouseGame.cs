@@ -174,7 +174,6 @@ namespace DoubleMouse
         private const float CarouselSlideDuration = 0.26f;
 
         private Image _selectBgImage;
-        private Image _selectBannerImg;
         private Button _diffPrevBtn;
         private Button _diffNextBtn;
         private Text _diffNameText;
@@ -792,35 +791,6 @@ namespace DoubleMouse
             StretchFull(_selectBgImage.rectTransform);
             _selectBgImage.raycastTarget = false;
 
-            // Top-left inverted trapezoid banner "曲選択画面"
-            var bannerSprite = ProceduralSprites.CreateBorderedParallelogramSprite(
-                1060, 232,
-                0.0f, 1.0f,
-                0.06f, 0.86f,
-                0f,
-                Color.white,
-                Color.clear
-            );
-            _selectBannerImg = CreateImage("TopLeftBanner", _songSelectPanel.transform, bannerSprite, RhythmDifficultyInfo.GetSelectDarkPanelColor(_selectedDifficulty));
-            _selectBannerImg.rectTransform.anchorMin = new Vector2(0f, 1f);
-            _selectBannerImg.rectTransform.anchorMax = new Vector2(0f, 1f);
-            _selectBannerImg.rectTransform.pivot = new Vector2(0f, 1f);
-            _selectBannerImg.rectTransform.anchoredPosition = Vector2.zero;
-            _selectBannerImg.rectTransform.sizeDelta = new Vector2(530f, 116f);
-            _selectBannerImg.raycastTarget = false;
-
-            CreateText(
-                "BannerLabel",
-                _selectBannerImg.transform,
-                "曲選択画面",
-                new Vector2(-18f, 0f),
-                new Vector2(460f, 100f),
-                54,
-                Color.white,
-                FontStyle.Bold,
-                TextAnchor.MiddleCenter
-            );
-
             // Top-center Difficulty Selector: ◀ [ Difficulty Box ] ▶
             _diffPrevBtn = CreateIconButton(
                 "DiffPrevBtn",
@@ -885,17 +855,19 @@ namespace DoubleMouse
             _selectedSongTitleText = CreateText(
                 "SelectedSongTitle",
                 _songSelectPanel.transform,
-                "pikaMusic   —   BPM 136  (0 Notes)",
-                new Vector2(0f, 322f),
-                new Vector2(960f, 44f),
-                26,
+                "pikaMusic < BPM 136>",
+                new Vector2(0f, 314f),
+                new Vector2(1400f, 76f),
+                52,
                 Color.white,
-                FontStyle.Bold,
+                FontStyle.Normal,
                 TextAnchor.MiddleCenter
             );
+            _selectedSongTitleText.font = _quanticoBoldFont;
+            _selectedSongTitleText.horizontalOverflow = HorizontalWrapMode.Overflow;
             var titleShadow = _selectedSongTitleText.gameObject.AddComponent<Shadow>();
             titleShadow.effectColor = new Color(0f, 0f, 0f, 0.72f);
-            titleShadow.effectDistance = new Vector2(8f, -8f);
+            titleShadow.effectDistance = new Vector2(6f, -6f);
 
             // Center Song Carousel: [PrevJacket] [CenterJacket] [NextJacket] inside CarouselLayer, with arrows above
             var carouselLayer = CreatePanel("CarouselLayer", _songSelectPanel.transform);
@@ -1094,7 +1066,6 @@ namespace DoubleMouse
                 if (_masterBgImage != null) _masterBgImage.color = _currentSelectBgColor;
             }
 
-            if (_selectBannerImg != null) _selectBannerImg.color = darkPanel;
             if (_diffBoxBg != null) _diffBoxBg.color = darkPanel;
             if (_diffNameText != null) _diffNameText.text = RhythmDifficultyInfo.GetDisplayName(_selectedDifficulty);
             if (_diffNameOutlineOuter != null) _diffNameOutlineOuter.effectColor = outlineCol;
@@ -1132,13 +1103,12 @@ namespace DoubleMouse
                 }
 
                 var chart = ChartDatabase.LoadChart(curSong, _selectedDifficulty);
-                int noteCount = chart != null && chart.notes != null ? chart.notes.Count : 0;
                 float bpm = chart != null && chart.bpm > 1f ? chart.bpm : curSong.bpm;
                 string title = !string.IsNullOrEmpty(curSong.title) ? curSong.title : curSong.id;
 
                 if (_selectedSongTitleText != null)
                 {
-                    _selectedSongTitleText.text = $"{title}   —   BPM {bpm:0.#}  ({noteCount} Notes)";
+                    _selectedSongTitleText.text = $"{title} < BPM {bpm:0.#}>";
                 }
             }
 
