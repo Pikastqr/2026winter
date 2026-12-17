@@ -910,7 +910,7 @@ namespace DoubleMouse
                 CyanArrowColor,
                 180f
             );
-            songPrevArrow.onClick.AddListener(() => CycleSong(1));
+            songPrevArrow.onClick.AddListener(() => CycleSong(-1));
 
             var songNextArrow = CreateIconButton(
                 "SongNextArrow",
@@ -921,7 +921,7 @@ namespace DoubleMouse
                 YellowArrowColor,
                 0f
             );
-            songNextArrow.onClick.AddListener(() => CycleSong(-1));
+            songNextArrow.onClick.AddListener(() => CycleSong(1));
 
             // Bottom gray corner caps behind the 4 slanted setting buttons (non-clickable) + 4 gapless blue buttons
             Color grayFill = new Color32(108, 114, 128, 255);
