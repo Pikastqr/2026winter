@@ -465,7 +465,7 @@ namespace DoubleMouse
             _progressFill.offsetMax = Vector2.zero;
 
             // Top HUD: Left = "SongTitle:Difficulty", Center = Combo number, Right = "0.000%"
-            _hudSongTitleText = CreateText("SongHudTitle", _panel.transform, "pikaMusic:Stardust", new Vector2(-910f, 474f), new Vector2(760f, 64f), 44, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft);
+            _hudSongTitleText = CreateText("SongHudTitle", _panel.transform, "ティルリア:Stardust", new Vector2(-910f, 474f), new Vector2(760f, 64f), 44, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft);
             _hudSongTitleText.rectTransform.pivot = new Vector2(0f, 0.5f);
             _hudSongTitleText.font = _quanticoFont;
 
@@ -499,7 +499,7 @@ namespace DoubleMouse
         {
             CleanupLiveObjects();
 
-            _currentSong = song ?? new SongMetadata { id = "pikaMusic", title = "pikaMusic", audioFile = "pikaMusic.wav" };
+            _currentSong = song ?? new SongMetadata { id = "pikaMusic", title = "ティルリア", audioFile = "pikaMusic.wav" };
             _currentDifficulty = difficulty;
             _currentChart = ChartDatabase.LoadChart(_currentSong, difficulty);
             _songClip = ChartDatabase.LoadSongAudio(_currentSong);
@@ -2075,7 +2075,7 @@ namespace DoubleMouse
             _pendingFinishResult = new RhythmResultData
             {
                 SongId = _currentSong != null ? _currentSong.id : "pikaMusic",
-                SongTitle = _currentSong != null && !string.IsNullOrEmpty(_currentSong.title) ? _currentSong.title : "pikaMusic",
+                SongTitle = _currentSong != null && !string.IsNullOrEmpty(_currentSong.title) ? _currentSong.title : "ティルリア",
                 Difficulty = _currentDifficulty,
                 Score = finalMilli,
                 MaxCombo = _maxCombo,

@@ -1,4 +1,4 @@
-param([int]$Port = 8765)
+﻿param([int]$Port = 8765)
 
 $ErrorActionPreference = "Stop"
 
@@ -102,7 +102,7 @@ $RequestHandlerScript = {
             songs = @(
                 [pscustomobject]@{
                     id           = "pikaMusic"
-                    title        = "pikaMusic"
+                    title        = "ティルリア"
                     audioFile    = "pikaMusic.wav"
                     bpm          = 136.0
                     beatOffset   = 0.0

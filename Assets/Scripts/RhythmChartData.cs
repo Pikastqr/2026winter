@@ -298,7 +298,7 @@ namespace DoubleMouse
                 new SongMetadata
                 {
                     id = "pikaMusic",
-                    title = "pikaMusic",
+                    title = "ティルリア",
                     audioFile = "pikaMusic.wav",
                     bpm = 136.0f,
                     beatOffset = 0.0f,
