@@ -215,6 +215,11 @@ namespace DoubleMouse
         private readonly Sprite _finishASprite;
         private readonly Sprite _finishBSprite;
         private readonly Sprite _finishCSprite;
+        private readonly Sprite _finishStarRedSprite;
+        private readonly Sprite _finishStarCyanPinkSprite;
+        private readonly Sprite _finishRayRedSprite;
+        private readonly Sprite _finishRayCyanPinkSprite;
+        private readonly Sprite _finishApStreakSprite;
 
         private RectTransform _longOuterLayer;
         private RectTransform _longInnerLayer;
@@ -238,6 +243,13 @@ namespace DoubleMouse
         private Image _cornerTRImg;
         private float _borderGradAngle;
         private Image _countdownDimOverlay;
+        private GameObject _finishFxRoot;
+        private readonly Image[] _finishRayImgs = new Image[3];
+        private readonly RectTransform[] _finishRayRects = new RectTransform[3];
+        private readonly Image[] _finishApStreakImgs = new Image[6];
+        private readonly RectTransform[] _finishApStreakRects = new RectTransform[6];
+        private readonly Image[] _finishStarImgs = new Image[6];
+        private readonly RectTransform[] _finishStarRects = new RectTransform[6];
         private Image _countdownImage;
         private RectTransform _countdownImageRect;
         private Image _edgeGlowImg;
@@ -287,6 +299,26 @@ namespace DoubleMouse
         private RhythmResultData _pendingFinishResult;
         private bool _songSilentTimeComputed;
         private float _songSilentFinishTime;
+        private bool _finishShowStars;
+        private bool _finishShowFcRays;
+        private bool _finishShowApStreaks;
+        private bool _finishUseCyanPinkFx;
+
+        private static readonly Vector2[] FinishStarTargets =
+        {
+            new Vector2(-700f, 0f),
+            new Vector2(700f, 0f),
+            new Vector2(-365f, 300f),
+            new Vector2(365f, 300f),
+            new Vector2(-365f, -300f),
+            new Vector2(365f, -300f),
+        };
+        private static readonly float[] FinishStarBaseAngles = { 16f, -16f, 10f, -10f, -14f, 14f };
+        private static readonly float[] FinishApStreakAngles = { 44f, 44f, 44f, 136f, 136f, 136f };
+        private static readonly float[] FinishApStreakLaterals = { 58f, -14f, -92f, 58f, -14f, -92f };
+        private static readonly float[] FinishApStreakLengths = { 980f, 900f, 760f, 980f, 900f, 760f };
+        private static readonly float[] FinishApStreakWidths = { 16f, 14f, 12f, 16f, 14f, 12f };
+        private static readonly float[] FinishApStreakDelays = { 0.00f, 0.05f, 0.10f, 0.02f, 0.07f, 0.12f };
 
         private Vector2 _bluePos;
         private Vector2 _orangePos;
@@ -376,6 +408,11 @@ namespace DoubleMouse
             _finishASprite = LoadSpriteFromResources("UI/Finish_A");
             _finishBSprite = LoadSpriteFromResources("UI/Finish_B");
             _finishCSprite = LoadSpriteFromResources("UI/Finish_C");
+            _finishStarRedSprite = LoadSpriteFromResources("UI/FinishStar_Red");
+            _finishStarCyanPinkSprite = LoadSpriteFromResources("UI/FinishStar_CyanPink");
+            _finishRayRedSprite = ProceduralSprites.CreateGradientRaySprite(256, 32, new Color32(255, 224, 40, 255), new Color32(255, 64, 52, 255));
+            _finishRayCyanPinkSprite = ProceduralSprites.CreateGradientRaySprite(256, 32, new Color32(236, 92, 255, 255), new Color32(0, 240, 255, 255));
+            _finishApStreakSprite = ProceduralSprites.CreateGradientCapsuleSprite(512, 32, new Color32(0, 240, 255, 255), new Color32(236, 92, 255, 255));
 
             if (_quanticoFont != null)
             {
@@ -482,6 +519,42 @@ namespace DoubleMouse
             _countdownDimOverlay.raycastTarget = false;
             _countdownDimOverlay.gameObject.SetActive(false);
 
+            _finishFxRoot = new GameObject("FinishCelebrationFx");
+            _finishFxRoot.transform.SetParent(_panel.transform, false);
+            var fxRootRect = _finishFxRoot.AddComponent<RectTransform>();
+            StretchFull(fxRootRect);
+
+            for (int i = 0; i < _finishRayImgs.Length; i++)
+            {
+                var rayImg = CreateImage($"FinishRay_{i}", _finishFxRoot.transform, _finishRayCyanPinkSprite, Color.white);
+                rayImg.raycastTarget = false;
+                var rayRect = rayImg.rectTransform;
+                rayRect.pivot = new Vector2(0f, 0.5f);
+                rayRect.anchoredPosition = Vector2.zero;
+                _finishRayImgs[i] = rayImg;
+                _finishRayRects[i] = rayRect;
+            }
+
+            for (int i = 0; i < _finishApStreakImgs.Length; i++)
+            {
+                var streakImg = CreateImage($"FinishApStreak_{i}", _finishFxRoot.transform, _finishApStreakSprite, Color.white);
+                streakImg.raycastTarget = false;
+                var streakRect = streakImg.rectTransform;
+                streakRect.pivot = new Vector2(0.5f, 0.5f);
+                _finishApStreakImgs[i] = streakImg;
+                _finishApStreakRects[i] = streakRect;
+            }
+
+            for (int i = 0; i < _finishStarImgs.Length; i++)
+            {
+                var starImg = CreateImage($"FinishStar_{i}", _finishFxRoot.transform, _finishStarCyanPinkSprite, Color.white);
+                starImg.preserveAspect = true;
+                starImg.raycastTarget = false;
+                _finishStarImgs[i] = starImg;
+                _finishStarRects[i] = starImg.rectTransform;
+            }
+            _finishFxRoot.SetActive(false);
+
             _countdownImage = CreateImage("CountdownImage", _panel.transform, null, Color.white);
             _countdownImage.preserveAspect = true;
             _countdownImage.raycastTarget = false;
@@ -544,8 +617,13 @@ namespace DoubleMouse
                 _countdownDimOverlay.color = new Color(0f, 0f, 0f, 0.5f);
                 _countdownDimOverlay.gameObject.SetActive(true);
             }
+            if (_finishFxRoot != null)
+            {
+                _finishFxRoot.SetActive(false);
+            }
             if (_countdownImage != null)
             {
+                _countdownImageRect.localScale = Vector3.one;
                 _countdownImage.gameObject.SetActive(false);
             }
 
@@ -630,7 +708,12 @@ namespace DoubleMouse
             _edgeGlowStrength = 0f;
             ApplyEdgeGlowVisual();
             if (_countdownDimOverlay != null) _countdownDimOverlay.gameObject.SetActive(false);
-            if (_countdownImage != null) _countdownImage.gameObject.SetActive(false);
+            if (_finishFxRoot != null) _finishFxRoot.SetActive(false);
+            if (_countdownImage != null)
+            {
+                _countdownImageRect.localScale = Vector3.one;
+                _countdownImage.gameObject.SetActive(false);
+            }
             _musicSource.Stop();
             CleanupLiveObjects();
         }
@@ -859,6 +942,7 @@ namespace DoubleMouse
             float targetW = targetH * (spr.rect.width / Mathf.Max(1f, spr.rect.height));
             _countdownImageRect.sizeDelta = new Vector2(targetW, targetH);
             _countdownImageRect.anchoredPosition = new Vector2(0f, offsetY);
+            _countdownImageRect.localScale = Vector3.one;
             _countdownImage.color = new Color(1f, 1f, 1f, alpha);
             if (!_countdownImage.gameObject.activeSelf) _countdownImage.gameObject.SetActive(true);
         }
@@ -2089,6 +2173,47 @@ namespace DoubleMouse
             };
 
             _finishBannerSprite = SelectFinishBannerSprite(_pendingFinishResult);
+
+            bool isAp = _totalScoreNotes > 0 && _perfectCount >= _totalScoreNotes && _greatCount == 0 && _goodCount == 0 && _missCount == 0;
+            bool isFc = !isAp && _totalScoreNotes > 0 && _missCount == 0 && (_perfectCount + _greatCount + _goodCount) >= _totalScoreNotes;
+            string rank = _pendingFinishResult.GetRank();
+            bool isRankSOrX = rank == "X" || rank.StartsWith("S");
+            bool isRankAOrAbove = isRankSOrX || rank.StartsWith("A");
+
+            _finishShowStars = isAp || isFc || isRankAOrAbove;
+            _finishShowFcRays = isAp || isFc;
+            _finishShowApStreaks = isAp;
+            _finishUseCyanPinkFx = isAp || isRankSOrX;
+
+            if (_finishFxRoot != null)
+            {
+                bool anyFx = _finishShowStars || _finishShowFcRays || _finishShowApStreaks;
+                _finishFxRoot.SetActive(anyFx);
+
+                Sprite starSpr = _finishUseCyanPinkFx ? _finishStarCyanPinkSprite : _finishStarRedSprite;
+                for (int i = 0; i < _finishStarImgs.Length; i++)
+                {
+                    if (_finishStarImgs[i] == null) continue;
+                    _finishStarImgs[i].sprite = starSpr;
+                    _finishStarImgs[i].gameObject.SetActive(_finishShowStars && starSpr != null);
+                }
+
+                Sprite raySpr = _finishUseCyanPinkFx ? _finishRayCyanPinkSprite : _finishRayRedSprite;
+                for (int i = 0; i < _finishRayImgs.Length; i++)
+                {
+                    if (_finishRayImgs[i] == null) continue;
+                    _finishRayImgs[i].sprite = raySpr;
+                    _finishRayImgs[i].gameObject.SetActive(_finishShowFcRays && raySpr != null);
+                }
+
+                for (int i = 0; i < _finishApStreakImgs.Length; i++)
+                {
+                    if (_finishApStreakImgs[i] == null) continue;
+                    _finishApStreakImgs[i].sprite = _finishApStreakSprite;
+                    _finishApStreakImgs[i].gameObject.SetActive(_finishShowApStreaks && _finishApStreakSprite != null);
+                }
+            }
+
             UpdateFinishBannerVisuals();
         }
 
@@ -2096,25 +2221,25 @@ namespace DoubleMouse
         {
             float localT = Mathf.Clamp01(_finishBannerElapsed / FinishBannerDuration);
             float alpha;
-            float offsetY;
+            float scale;
 
             if (localT < FinishBannerFadeInFrac)
             {
                 float p = Mathf.Clamp01(localT / FinishBannerFadeInFrac);
                 float ease = 1f - Mathf.Pow(1f - p, 3f);
                 alpha = ease;
-                offsetY = Mathf.Lerp(64f, 0f, ease);
+                scale = Mathf.Lerp(0.55f, 1.0f, ease);
             }
             else if (localT < FinishBannerFadeOutStartFrac)
             {
                 alpha = 1f;
-                offsetY = 0f;
+                scale = 1.0f;
             }
             else
             {
                 float p = Mathf.Clamp01((localT - FinishBannerFadeOutStartFrac) / Mathf.Max(0.01f, 1f - FinishBannerFadeOutStartFrac));
                 alpha = 1f - p * p;
-                offsetY = 0f;
+                scale = Mathf.Lerp(1.0f, 1.05f, p * p);
             }
 
             if (_countdownDimOverlay != null)
@@ -2129,6 +2254,8 @@ namespace DoubleMouse
                     if (!_countdownDimOverlay.gameObject.activeSelf) _countdownDimOverlay.gameObject.SetActive(true);
                 }
             }
+
+            UpdateFinishCelebrationEffects(localT, alpha);
 
             if (_countdownImage == null || _countdownImageRect == null) return;
 
@@ -2154,9 +2281,121 @@ namespace DoubleMouse
             }
 
             _countdownImageRect.sizeDelta = new Vector2(targetW, targetH);
-            _countdownImageRect.anchoredPosition = new Vector2(0f, offsetY);
+            _countdownImageRect.anchoredPosition = Vector2.zero;
+            _countdownImageRect.localScale = Vector3.one * scale;
             _countdownImage.color = new Color(1f, 1f, 1f, alpha);
             if (!_countdownImage.gameObject.activeSelf) _countdownImage.gameObject.SetActive(true);
+        }
+
+        private void UpdateFinishCelebrationEffects(float localT, float bannerAlpha)
+        {
+            if (_finishFxRoot == null || !_finishFxRoot.activeSelf) return;
+
+            if (_finishShowStars)
+            {
+                float posP = Mathf.Clamp01(localT / 0.78f);
+                float posT = 1f - Mathf.Pow(1f - posP, 3.4f);
+                float scaleP = Mathf.Clamp01(localT / 0.22f);
+                float starScale = Mathf.Lerp(0.25f, 1.0f, 1f - Mathf.Pow(1f - scaleP, 3f));
+                float spinProgress = 1f - Mathf.Pow(1f - localT, 2.4f);
+                float drift = 1f + 0.06f * localT;
+
+                for (int i = 0; i < _finishStarImgs.Length; i++)
+                {
+                    var img = _finishStarImgs[i];
+                    var rect = _finishStarRects[i];
+                    if (img == null || rect == null || img.sprite == null) continue;
+
+                    rect.anchoredPosition = FinishStarTargets[i] * (posT * drift);
+                    rect.sizeDelta = new Vector2(160f, 168f);
+                    rect.localScale = Vector3.one * starScale;
+                    float spinSign = (i % 2 == 0) ? 1f : -1f;
+                    rect.localRotation = Quaternion.Euler(0f, 0f, FinishStarBaseAngles[i] + spinSign * 50f * spinProgress);
+                    img.color = new Color(1f, 1f, 1f, bannerAlpha);
+                }
+            }
+
+            if (_finishShowFcRays)
+            {
+                float wInP = Mathf.Clamp01(localT / 0.18f);
+                float widthIn = Mathf.Lerp(4f, 44f, 1f - Mathf.Pow(1f - wInP, 3f));
+                float width = localT < 0.60f
+                    ? widthIn
+                    : Mathf.Lerp(44f, 28f, Mathf.Clamp01((localT - 0.60f) / 0.40f));
+
+                float spinT = Mathf.SmoothStep(0f, 1f, Mathf.Pow(localT, 0.72f));
+                float baseAngle = -140f - 270f * spinT;
+
+                float rayAlpha;
+                if (localT < 0.10f)
+                {
+                    rayAlpha = Mathf.Lerp(0f, 0.90f, localT / 0.10f);
+                }
+                else if (localT < 0.55f)
+                {
+                    rayAlpha = 0.90f;
+                }
+                else
+                {
+                    float outP = Mathf.Clamp01((localT - 0.55f) / 0.45f);
+                    rayAlpha = Mathf.Lerp(0.90f, 0f, outP * outP);
+                }
+
+                for (int i = 0; i < _finishRayImgs.Length; i++)
+                {
+                    var img = _finishRayImgs[i];
+                    var rect = _finishRayRects[i];
+                    if (img == null || rect == null) continue;
+
+                    rect.anchoredPosition = Vector2.zero;
+                    rect.sizeDelta = new Vector2(1300f, width);
+                    rect.localRotation = Quaternion.Euler(0f, 0f, baseAngle + i * 120f);
+                    img.color = new Color(1f, 1f, 1f, rayAlpha);
+                }
+            }
+
+            if (_finishShowApStreaks)
+            {
+                const float streakDur = 0.78f;
+                for (int i = 0; i < _finishApStreakImgs.Length; i++)
+                {
+                    var img = _finishApStreakImgs[i];
+                    var rect = _finishApStreakRects[i];
+                    if (img == null || rect == null) continue;
+
+                    float p = (_finishBannerElapsed - FinishApStreakDelays[i]) / streakDur;
+                    if (p <= 0f || p >= 1f)
+                    {
+                        img.color = new Color(1f, 1f, 1f, 0f);
+                        continue;
+                    }
+
+                    float deg = FinishApStreakAngles[i];
+                    float rad = deg * Mathf.Deg2Rad;
+                    Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
+                    Vector2 normal = new Vector2(-dir.y, dir.x);
+                    float s = Mathf.Lerp(-1150f, 1600f, Mathf.Pow(p, 0.85f));
+
+                    rect.anchoredPosition = new Vector2(0f, -120f) + normal * FinishApStreakLaterals[i] + dir * s;
+                    rect.sizeDelta = new Vector2(FinishApStreakLengths[i], FinishApStreakWidths[i]);
+                    rect.localRotation = Quaternion.Euler(0f, 0f, deg);
+
+                    float streakAlpha;
+                    if (p < 0.10f)
+                    {
+                        streakAlpha = Mathf.Lerp(0f, 0.95f, p / 0.10f);
+                    }
+                    else if (p < 0.72f)
+                    {
+                        streakAlpha = 0.95f;
+                    }
+                    else
+                    {
+                        streakAlpha = Mathf.Lerp(0.95f, 0f, (p - 0.72f) / 0.28f);
+                    }
+                    img.color = new Color(1f, 1f, 1f, streakAlpha);
+                }
+            }
         }
 
         private void CompleteFinishSong()
@@ -2164,7 +2403,12 @@ namespace DoubleMouse
             _isFinishBannerActive = false;
             _isPlaying = false;
             if (_countdownDimOverlay != null) _countdownDimOverlay.gameObject.SetActive(false);
-            if (_countdownImage != null) _countdownImage.gameObject.SetActive(false);
+            if (_finishFxRoot != null) _finishFxRoot.SetActive(false);
+            if (_countdownImage != null)
+            {
+                _countdownImageRect.localScale = Vector3.one;
+                _countdownImage.gameObject.SetActive(false);
+            }
             _musicSource.Stop();
             CleanupLiveObjects();
 

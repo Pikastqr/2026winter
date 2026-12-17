@@ -1190,6 +1190,61 @@ namespace DoubleMouse
             return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
         }
 
+        public static Sprite CreateGradientRaySprite(int width, int height, Color innerColor, Color outerColor)
+        {
+            var tex = NewTexture(width, height);
+            var pixels = new Color32[width * height];
+
+            for (int y = 0; y < height; y++)
+            {
+                float dy = Mathf.Min(y + 0.5f, height - (y + 0.5f));
+                float edgeAlpha = Mathf.Clamp01(dy / 2.0f);
+                for (int x = 0; x < width; x++)
+                {
+                    float u = (x + 0.5f) / width;
+                    Color c = Color.Lerp(innerColor, outerColor, u);
+                    c.a *= edgeAlpha;
+                    pixels[y * width + x] = ToColor32(c);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0f, 0.5f), 100f);
+        }
+
+        public static Sprite CreateGradientCapsuleSprite(int width, int height, Color tailColor, Color tipColor)
+        {
+            var tex = NewTexture(width, height);
+            var pixels = new Color32[width * height];
+            float cy = height * 0.5f;
+            float r = Mathf.Max(1f, cy - 1.5f);
+            float ax = cy;
+            float bx = width - cy;
+
+            for (int y = 0; y < height; y++)
+            {
+                float py = y + 0.5f;
+                for (int x = 0; x < width; x++)
+                {
+                    float px = x + 0.5f;
+                    float cx = Mathf.Clamp(px, ax, bx);
+                    float dx = px - cx;
+                    float dy = py - cy;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float alpha = Mathf.Clamp01((r + 0.75f - dist) / 1.5f);
+                    float u = (x + 0.5f) / width;
+                    Color c = Color.Lerp(tailColor, tipColor, u);
+                    c.a *= alpha;
+                    pixels[y * width + x] = ToColor32(c);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         private static Texture2D NewTexture(int width, int height)
         {
             return new Texture2D(width, height, TextureFormat.RGBA32, false)

@@ -118,6 +118,7 @@ namespace DoubleMouse
         private Vector2 _menuCursorPos;
         private bool _virtualMenuActive;
         private bool _virtualPrimaryDown;
+        private bool _osRightVirtualPressing;
         private bool _pendingRelockOnRelease;
         private PointerEventData _virtualPointerData;
         private readonly List<RaycastResult> _virtualRaycastResults = new List<RaycastResult>(16);
@@ -605,6 +606,7 @@ namespace DoubleMouse
             _virtualClickGo = null;
             _virtualDragGo = null;
             _virtualPrimaryDown = false;
+            _osRightVirtualPressing = false;
             _virtualMenuActive = false;
 
             EnsureVirtualPointerReady();
@@ -704,7 +706,7 @@ namespace DoubleMouse
                 Cursor.visible = false;
 
                 bool primaryDown = _captureTarget == CaptureTarget.None
-                    && ((hasLeft && leftState.LeftDown) || (distinctRight && rightState.LeftDown));
+                    && ((hasLeft && leftState.AnyButtonDown) || (distinctRight && rightState.AnyButtonDown));
                 DispatchVirtualPointerUI(screenPos, primaryDown);
                 return;
             }
@@ -723,6 +725,7 @@ namespace DoubleMouse
             if (!insideView)
             {
                 _pendingRelockOnRelease = false;
+                _osRightVirtualPressing = false;
                 Cursor.visible = true;
                 if (_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(false);
                 return;
@@ -761,6 +764,17 @@ namespace DoubleMouse
             _menuCursorImg.color = _menuCursorColor;
             if (!_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(true);
             Cursor.visible = false;
+
+            if (_captureTarget == CaptureTarget.None && !osLeftDown && (osRightDown || _osRightVirtualPressing))
+            {
+                DispatchVirtualPointerUI(osScreenPos, osRightDown);
+                _osRightVirtualPressing = osRightDown;
+            }
+            else if (_osRightVirtualPressing)
+            {
+                DispatchVirtualPointerUI(osScreenPos, false);
+                _osRightVirtualPressing = false;
+            }
 
             if (MultiMouseInput.HasPermission && MultiMouseInput.ConnectedCount > 0)
             {
@@ -969,9 +983,9 @@ namespace DoubleMouse
             {
                 screenPos = Mouse.current.position.ReadValue();
                 leftDown = Mouse.current.leftButton.isPressed;
-                rightDown = Mouse.current.rightButton.isPressed;
+                rightDown = Mouse.current.rightButton.isPressed || Mouse.current.middleButton.isPressed;
                 leftClicked = Mouse.current.leftButton.wasPressedThisFrame;
-                rightClicked = Mouse.current.rightButton.wasPressedThisFrame;
+                rightClicked = Mouse.current.rightButton.wasPressedThisFrame || Mouse.current.middleButton.wasPressedThisFrame;
                 return true;
             }
             screenPos = Vector2.zero;
@@ -983,9 +997,9 @@ namespace DoubleMouse
 #else
             screenPos = Input.mousePosition;
             leftDown = Input.GetMouseButton(0);
-            rightDown = Input.GetMouseButton(1);
+            rightDown = Input.GetMouseButton(1) || Input.GetMouseButton(2);
             leftClicked = Input.GetMouseButtonDown(0);
-            rightClicked = Input.GetMouseButtonDown(1);
+            rightClicked = Input.GetMouseButtonDown(1) || Input.GetMouseButtonDown(2);
             return true;
 #endif
         }
