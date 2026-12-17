@@ -81,6 +81,8 @@ namespace DoubleMouse
         private static readonly Color OrangeMouseColor = new Color32(255, 145, 36, 255);
         private static readonly Color SecondaryBtnColor = new Color32(55, 22, 92, 255);
         private static readonly Color ModalCardColor = new Color32(28, 18, 48, 248);
+        private static readonly Color MenuBlueCursorColor = new Color32(0, 128, 255, 255);
+        private static readonly Color MenuOrangeCursorColor = new Color32(255, 166, 50, 255);
 
         private ScreenState _screen = ScreenState.Title;
         private ModalType _modal = ModalType.None;
@@ -92,6 +94,10 @@ namespace DoubleMouse
         private Font _resultFont;
         private Font _quanticoBoldFont;
         private Sprite _crosshairSprite;
+        private Image _menuCursorImg;
+        private RectTransform _menuCursorRect;
+        private Color _menuCursorColor = MenuBlueCursorColor;
+        private float _menuCursorPulse;
         private Sprite _roundedRectSprite;
         private Sprite _circleSprite;
         private Sprite _solidTriSprite;
@@ -403,6 +409,15 @@ namespace DoubleMouse
             OpenModal(ModalType.MouseAssign, false);
         }
 
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus)
+            {
+                Cursor.visible = true;
+                if (_menuCursorImg != null) _menuCursorImg.gameObject.SetActive(false);
+            }
+        }
+
         private void OnDestroy()
         {
             Cursor.lockState = CursorLockMode.None;
@@ -504,6 +519,84 @@ namespace DoubleMouse
                     }
                     break;
             }
+
+            UpdateMenuCursor();
+        }
+
+        private void UpdateMenuCursor()
+        {
+            if (_menuCursorImg == null || _menuCursorRect == null || _canvasRect == null) return;
+
+            if (_screen == ScreenState.Playing)
+            {
+                if (_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(false);
+                return;
+            }
+
+            bool hasMouse = TryGetMenuMouseState(out Vector2 screenPos, out bool clicked);
+            bool insideView = Application.isFocused
+                && hasMouse
+                && screenPos.x >= 0f && screenPos.x <= Screen.width
+                && screenPos.y >= 0f && screenPos.y <= Screen.height;
+
+            if (!insideView)
+            {
+                Cursor.visible = true;
+                if (_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(false);
+                return;
+            }
+
+            bool leftActive = MultiMouseInput.TryGetLeftState(out var leftState)
+                && (leftState.MovedMagnitude > 0.5f || leftState.LeftClickedThisFrame || leftState.RightClickedThisFrame);
+            bool rightActive = MultiMouseInput.TryGetRightState(out var rightState)
+                && (rightState.MovedMagnitude > 0.5f || rightState.LeftClickedThisFrame || rightState.RightClickedThisFrame);
+
+            if (leftActive && !rightActive)
+            {
+                _menuCursorColor = MenuBlueCursorColor;
+            }
+            else if (rightActive && !leftActive)
+            {
+                _menuCursorColor = MenuOrangeCursorColor;
+            }
+
+            if (clicked || (leftActive && (leftState.LeftClickedThisFrame || leftState.RightClickedThisFrame))
+                || (rightActive && (rightState.LeftClickedThisFrame || rightState.RightClickedThisFrame)))
+            {
+                _menuCursorPulse = 1f;
+            }
+            else
+            {
+                _menuCursorPulse = Mathf.Max(0f, _menuCursorPulse - Time.unscaledDeltaTime * 7f);
+            }
+
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, screenPos, null, out Vector2 localPt))
+            {
+                _menuCursorRect.anchoredPosition = localPt;
+            }
+            _menuCursorRect.localScale = Vector3.one * (1f + _menuCursorPulse * 0.30f);
+            _menuCursorImg.color = _menuCursorColor;
+            if (!_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(true);
+            Cursor.visible = false;
+        }
+
+        private static bool TryGetMenuMouseState(out Vector2 screenPos, out bool clicked)
+        {
+#if ENABLE_INPUT_SYSTEM
+            if (Mouse.current != null)
+            {
+                screenPos = Mouse.current.position.ReadValue();
+                clicked = Mouse.current.leftButton.wasPressedThisFrame || Mouse.current.rightButton.wasPressedThisFrame;
+                return true;
+            }
+            screenPos = Vector2.zero;
+            clicked = false;
+            return false;
+#else
+            screenPos = Input.mousePosition;
+            clicked = Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1);
+            return true;
+#endif
         }
 
         private void HandleEscape()
@@ -617,6 +710,15 @@ namespace DoubleMouse
             BuildSharedAnimatedBorder();
             BuildTransitionPanel();
             BuildModals();
+
+            _menuCursorImg = CreateImage("MenuCrosshairCursor", _canvasRect, _crosshairSprite, _menuCursorColor);
+            _menuCursorImg.raycastTarget = false;
+            _menuCursorRect = _menuCursorImg.rectTransform;
+            _menuCursorRect.anchorMin = new Vector2(0.5f, 0.5f);
+            _menuCursorRect.anchorMax = new Vector2(0.5f, 0.5f);
+            _menuCursorRect.pivot = new Vector2(0.5f, 0.5f);
+            _menuCursorRect.sizeDelta = new Vector2(96f, 96f);
+            _menuCursorImg.gameObject.SetActive(false);
         }
 
         // =========================================================
@@ -1239,8 +1341,7 @@ namespace DoubleMouse
                 ? _songs[(oldCur - 1 + oldCount) % oldCount]
                 : _songs[(oldCur + 1) % oldCount];
 
-            Color sideFrameCol = new Color(0.88f, 0.88f, 0.88f, 0.92f);
-            ApplySongToJacketSlot(_outgoingJacketSlot, exitingSong, sideFrameCol);
+            ApplySongToJacketSlot(_outgoingJacketSlot, exitingSong, Color.white);
             if (_outgoingJacketRoot != null)
             {
                 _outgoingJacketRoot.gameObject.SetActive(true);
@@ -1287,8 +1388,6 @@ namespace DoubleMouse
             if (_diffPrevBtn != null) _diffPrevBtn.interactable = _selectedDifficulty > RhythmDifficulty.Stardust;
             if (_diffNextBtn != null) _diffNextBtn.interactable = _selectedDifficulty < RhythmDifficulty.Nova;
 
-            Color sideFrameCol = new Color(0.88f, 0.88f, 0.88f, 0.92f);
-
             if (_songs != null && _songs.Count > 0)
             {
                 int count = _songs.Count;
@@ -1301,8 +1400,8 @@ namespace DoubleMouse
                 var nextSong = _songs[nextIdx];
 
                 ApplySongToJacketSlot(_centerJacketSlot, curSong, Color.white);
-                ApplySongToJacketSlot(_leftJacketSlot, prevSong, sideFrameCol);
-                ApplySongToJacketSlot(_rightJacketSlot, nextSong, sideFrameCol);
+                ApplySongToJacketSlot(_leftJacketSlot, prevSong, Color.white);
+                ApplySongToJacketSlot(_rightJacketSlot, nextSong, Color.white);
 
                 var chart = ChartDatabase.LoadChart(curSong, _selectedDifficulty);
                 float bpm = chart != null && chart.bpm > 1f ? chart.bpm : curSong.bpm;
@@ -1443,10 +1542,10 @@ namespace DoubleMouse
                     _outgoingJacketRoot.localScale = Vector3.one * Mathf.Lerp(CarouselSideScale, CarouselOffScale, e);
                 }
 
-                if (_centerJacketGroup != null) _centerJacketGroup.alpha = Mathf.Lerp(0.92f, 1f, e);
-                if (_leftJacketGroup != null) _leftJacketGroup.alpha = Mathf.Lerp(1f, 0.92f, e);
-                if (_rightJacketGroup != null) _rightJacketGroup.alpha = Mathf.Lerp(0f, 0.92f, e);
-                if (_outgoingJacketGroup != null) _outgoingJacketGroup.alpha = Mathf.Lerp(0.92f, 0f, e);
+                if (_centerJacketGroup != null) _centerJacketGroup.alpha = 1f;
+                if (_leftJacketGroup != null) _leftJacketGroup.alpha = 1f;
+                if (_rightJacketGroup != null) _rightJacketGroup.alpha = Mathf.Lerp(0f, 1f, e);
+                if (_outgoingJacketGroup != null) _outgoingJacketGroup.alpha = Mathf.Lerp(1f, 0f, e);
 
                 if (_outgoingJacketRoot != null) _outgoingJacketRoot.SetAsFirstSibling();
                 if (_rightJacketRoot != null) _rightJacketRoot.SetSiblingIndex(1);
@@ -1485,10 +1584,10 @@ namespace DoubleMouse
                     _outgoingJacketRoot.localScale = Vector3.one * Mathf.Lerp(CarouselSideScale, CarouselOffScale, e);
                 }
 
-                if (_centerJacketGroup != null) _centerJacketGroup.alpha = Mathf.Lerp(0.92f, 1f, e);
-                if (_rightJacketGroup != null) _rightJacketGroup.alpha = Mathf.Lerp(1f, 0.92f, e);
-                if (_leftJacketGroup != null) _leftJacketGroup.alpha = Mathf.Lerp(0f, 0.92f, e);
-                if (_outgoingJacketGroup != null) _outgoingJacketGroup.alpha = Mathf.Lerp(0.92f, 0f, e);
+                if (_centerJacketGroup != null) _centerJacketGroup.alpha = 1f;
+                if (_rightJacketGroup != null) _rightJacketGroup.alpha = 1f;
+                if (_leftJacketGroup != null) _leftJacketGroup.alpha = Mathf.Lerp(0f, 1f, e);
+                if (_outgoingJacketGroup != null) _outgoingJacketGroup.alpha = Mathf.Lerp(1f, 0f, e);
 
                 if (_outgoingJacketRoot != null) _outgoingJacketRoot.SetAsFirstSibling();
                 if (_leftJacketRoot != null) _leftJacketRoot.SetSiblingIndex(1);
