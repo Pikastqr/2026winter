@@ -410,5 +410,30 @@ namespace DoubleMouse
                 100f
             );
         }
+
+        public static Sprite TryLoadCustomJacketSuffix(SongMetadata song, string suffix)
+        {
+            if (song == null || string.IsNullOrEmpty(song.id) || string.IsNullOrEmpty(suffix)) return null;
+            string resourcePath = "Jackets/" + song.id + suffix;
+            var sprite = Resources.Load<Sprite>(resourcePath);
+            if (sprite != null)
+            {
+                return sprite;
+            }
+
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex == null)
+            {
+                return null;
+            }
+
+            tex.wrapMode = TextureWrapMode.Clamp;
+            return Sprite.Create(
+                tex,
+                new Rect(0f, 0f, tex.width, tex.height),
+                new Vector2(0.5f, 0.5f),
+                100f
+            );
+        }
     }
 }

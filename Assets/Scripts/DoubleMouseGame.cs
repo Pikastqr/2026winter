@@ -112,6 +112,26 @@ namespace DoubleMouse
         private Sprite _leftTriSprite;
         private Sprite _rightTriSprite;
         private Sprite _settingsCardBgSprite;
+        private sealed class JacketSlot
+        {
+            public RectTransform Root;
+            public float StarSize;
+            public float DiamondSize;
+            public Image FrameImg;
+            public RectTransform MaskRect;
+            public Image MaskImg;
+            public Mask MaskComp;
+            public Image BackingImg;
+            public Image ArtImg;
+            public GameObject EffectMaskGo;
+            public RectTransform EffectMaskRect;
+            public Image EffectMaskImg;
+            public Image EffectImg;
+            public RectTransform EffectRect;
+            public bool EnableAlphaHit;
+            public bool HasEffect;
+        }
+
         private Sprite _settingsButtonBgSprite;
         private Sprite _settingsButtonBgSlicedSprite;
         private Sprite _settingsSliderTrackSprite;
@@ -119,6 +139,7 @@ namespace DoubleMouse
         private Sprite _settingsValueBoxSprite;
         private readonly Sprite[] _diffEmblemSprites = new Sprite[RhythmDifficultyInfo.Count];
         private readonly Dictionary<string, Sprite> _jacketCache = new Dictionary<string, Sprite>();
+        private readonly Dictionary<string, Sprite> _jacketExtraCache = new Dictionary<string, Sprite>();
 
         private AudioSource _sfxSource;
         private AudioSource _musicSource;
@@ -173,6 +194,8 @@ namespace DoubleMouse
         private const float CarouselSideScale = 0.592f;
         private const float CarouselOffScale = 0.38f;
         private const float CarouselSlideDuration = 0.26f;
+        private const float JacketEffectBobPeriod = 2.6f;
+        private const float JacketEffectBobTravelRatio = 0.022f;
 
         private Image _selectBgImage;
         private Button _diffPrevBtn;
@@ -187,8 +210,7 @@ namespace DoubleMouse
         private RectTransform _transitionRightRect;
         private Image _transitionLeftImg;
         private Image _transitionRightImg;
-        private Image _loadingStarFrame;
-        private Image _loadingJacketArt;
+        private JacketSlot _loadingJacketSlot;
         private TransitionPhase _transitionPhase = TransitionPhase.None;
         private ScreenState _transitionTargetScreen = ScreenState.Playing;
         private float _transitionTimer;
@@ -201,14 +223,11 @@ namespace DoubleMouse
         private CanvasGroup _leftJacketGroup;
         private CanvasGroup _rightJacketGroup;
         private CanvasGroup _outgoingJacketGroup;
-        private Image _centerStarFrame;
-        private Image _centerJacketArt;
-        private Image _leftStarFrame;
-        private Image _leftJacketArt;
-        private Image _rightStarFrame;
-        private Image _rightJacketArt;
-        private Image _outgoingStarFrame;
-        private Image _outgoingJacketArt;
+        private JacketSlot _centerJacketSlot;
+        private JacketSlot _leftJacketSlot;
+        private JacketSlot _rightJacketSlot;
+        private JacketSlot _outgoingJacketSlot;
+        private float _centerEffectPhase;
         private float _carouselSlideTimer;
         private int _carouselSlideDir;
         private Text _selectedSongTitleText;
@@ -257,8 +276,8 @@ namespace DoubleMouse
 
         // Result UI
         private Image _resultBgImage;
-        private Image _resultJacketStarFrame;
-        private Image _resultJacketArt;
+        private JacketSlot _resultJacketSlot;
+        private float _resultEffectPhase;
         private Image _resultDiffEmblem;
         private Image _resultRankImage;
         private Text _resultRateText;
@@ -469,6 +488,7 @@ namespace DoubleMouse
                     break;
 
                 case ScreenState.Result:
+                    UpdateJacketEffectBob(_resultJacketSlot, ref _resultEffectPhase, true);
                     if (_resultUnlockTimer > 0f)
                     {
                         _resultUnlockTimer -= Time.deltaTime;
@@ -875,30 +895,32 @@ namespace DoubleMouse
             // Center Song Carousel: [PrevJacket] [CenterJacket] [NextJacket] inside CarouselLayer, with arrows above
             var carouselLayer = CreatePanel("CarouselLayer", _songSelectPanel.transform);
 
-            _outgoingJacketRoot = BuildJacketDisplay("OutgoingSongJacket", carouselLayer.transform, new Vector2(0f, CarouselY), 454f, 408f, out _outgoingStarFrame, out _outgoingJacketArt);
-            _outgoingStarFrame.raycastTarget = false;
+            _outgoingJacketSlot = BuildJacketDisplay("OutgoingSongJacket", carouselLayer.transform, new Vector2(0f, CarouselY), 454f, 408f);
+            _outgoingJacketRoot = _outgoingJacketSlot.Root;
+            _outgoingJacketSlot.FrameImg.raycastTarget = false;
             _outgoingJacketGroup = _outgoingJacketRoot.gameObject.AddComponent<CanvasGroup>();
             _outgoingJacketGroup.blocksRaycasts = false;
             _outgoingJacketGroup.interactable = false;
             _outgoingJacketRoot.gameObject.SetActive(false);
 
-            _leftJacketRoot = BuildJacketDisplay("PrevSongJacket", carouselLayer.transform, new Vector2(-CarouselSideX, CarouselY), 454f, 408f, out _leftStarFrame, out _leftJacketArt);
+            _leftJacketSlot = BuildJacketDisplay("PrevSongJacket", carouselLayer.transform, new Vector2(-CarouselSideX, CarouselY), 454f, 408f, true);
+            _leftJacketRoot = _leftJacketSlot.Root;
             _leftJacketRoot.localScale = Vector3.one * CarouselSideScale;
             _leftJacketGroup = _leftJacketRoot.gameObject.AddComponent<CanvasGroup>();
-            EnableAlphaHitTest(_leftStarFrame);
             var leftCardBtn = _leftJacketRoot.gameObject.AddComponent<Button>();
-            leftCardBtn.targetGraphic = _leftStarFrame;
+            leftCardBtn.targetGraphic = _leftJacketSlot.FrameImg;
             leftCardBtn.onClick.AddListener(() => CycleSong(-1));
 
-            _rightJacketRoot = BuildJacketDisplay("NextSongJacket", carouselLayer.transform, new Vector2(CarouselSideX, CarouselY), 454f, 408f, out _rightStarFrame, out _rightJacketArt);
+            _rightJacketSlot = BuildJacketDisplay("NextSongJacket", carouselLayer.transform, new Vector2(CarouselSideX, CarouselY), 454f, 408f, true);
+            _rightJacketRoot = _rightJacketSlot.Root;
             _rightJacketRoot.localScale = Vector3.one * CarouselSideScale;
             _rightJacketGroup = _rightJacketRoot.gameObject.AddComponent<CanvasGroup>();
-            EnableAlphaHitTest(_rightStarFrame);
             var rightCardBtn = _rightJacketRoot.gameObject.AddComponent<Button>();
-            rightCardBtn.targetGraphic = _rightStarFrame;
+            rightCardBtn.targetGraphic = _rightJacketSlot.FrameImg;
             rightCardBtn.onClick.AddListener(() => CycleSong(1));
 
-            _centerJacketRoot = BuildJacketDisplay("CenterSongJacket", carouselLayer.transform, new Vector2(0f, CarouselY), 454f, 408f, out _centerStarFrame, out _centerJacketArt);
+            _centerJacketSlot = BuildJacketDisplay("CenterSongJacket", carouselLayer.transform, new Vector2(0f, CarouselY), 454f, 408f);
+            _centerJacketRoot = _centerJacketSlot.Root;
             _centerJacketGroup = _centerJacketRoot.gameObject.AddComponent<CanvasGroup>();
 
             var songPrevArrow = CreateIconButton(
@@ -968,14 +990,13 @@ namespace DoubleMouse
             _selectPermWarningBox = CreatePermissionWarningBox(_songSelectPanel.transform, new Vector2(0f, -225f));
         }
 
-        private RectTransform BuildJacketDisplay(
+        private JacketSlot BuildJacketDisplay(
             string name,
             Transform parent,
             Vector2 pos,
             float starSize,
             float diamondSize,
-            out Image starFrameImg,
-            out Image artImg)
+            bool enableAlphaHit = false)
         {
             var rootGo = new GameObject(name);
             rootGo.transform.SetParent(parent, false);
@@ -983,8 +1004,13 @@ namespace DoubleMouse
             rootRect.anchoredPosition = pos;
             rootRect.sizeDelta = new Vector2(starSize, starSize);
 
-            starFrameImg = CreateImage("StarburstFrame", rootGo.transform, _octagramFrameSprite, Color.white);
+            var starFrameImg = CreateImage("StarburstFrame", rootGo.transform, _octagramFrameSprite, Color.white);
             starFrameImg.rectTransform.sizeDelta = new Vector2(starSize, starSize);
+            starFrameImg.raycastTarget = enableAlphaHit;
+            if (enableAlphaHit)
+            {
+                EnableAlphaHitTest(starFrameImg);
+            }
 
             var maskGo = new GameObject("DiamondMask");
             maskGo.transform.SetParent(rootGo.transform, false);
@@ -1000,11 +1026,158 @@ namespace DoubleMouse
             backingImg.rectTransform.sizeDelta = new Vector2(diamondSize, diamondSize);
             backingImg.raycastTarget = false;
 
-            artImg = CreateImage("JacketArt", maskGo.transform, null, Color.white);
+            var artImg = CreateImage("JacketArt", maskGo.transform, null, Color.white);
             artImg.rectTransform.sizeDelta = new Vector2(diamondSize, diamondSize);
             artImg.raycastTarget = false;
 
-            return rootRect;
+            var effectMaskGo = new GameObject("EffectMask");
+            effectMaskGo.transform.SetParent(rootGo.transform, false);
+            var effectMaskRect = effectMaskGo.AddComponent<RectTransform>();
+            effectMaskRect.sizeDelta = new Vector2(diamondSize, diamondSize);
+            var effectMaskImg = effectMaskGo.AddComponent<Image>();
+            effectMaskImg.sprite = _diamondSprite;
+            effectMaskImg.raycastTarget = false;
+            var effectMask = effectMaskGo.AddComponent<Mask>();
+            effectMask.showMaskGraphic = false;
+
+            var effectImg = CreateImage("JacketEffect", effectMaskGo.transform, null, Color.white);
+            effectImg.rectTransform.sizeDelta = new Vector2(starSize, starSize);
+            effectImg.raycastTarget = false;
+            effectMaskGo.SetActive(false);
+
+            return new JacketSlot
+            {
+                Root = rootRect,
+                StarSize = starSize,
+                DiamondSize = diamondSize,
+                FrameImg = starFrameImg,
+                MaskRect = maskRect,
+                MaskImg = maskImg,
+                MaskComp = mask,
+                BackingImg = backingImg,
+                ArtImg = artImg,
+                EffectMaskGo = effectMaskGo,
+                EffectMaskRect = effectMaskRect,
+                EffectMaskImg = effectMaskImg,
+                EffectImg = effectImg,
+                EffectRect = effectImg.rectTransform,
+                EnableAlphaHit = enableAlphaHit,
+                HasEffect = false
+            };
+        }
+
+        private Sprite GetOrLoadCustomJacketSuffix(SongMetadata song, string suffix)
+        {
+            if (song == null || string.IsNullOrEmpty(song.id) || string.IsNullOrEmpty(suffix)) return null;
+            string key = $"{song.id}:{suffix}";
+            if (_jacketExtraCache.TryGetValue(key, out Sprite cached))
+            {
+                return cached;
+            }
+            Sprite loaded = ChartDatabase.TryLoadCustomJacketSuffix(song, suffix);
+            _jacketExtraCache[key] = loaded;
+            return loaded;
+        }
+
+        private void ApplySongToJacketSlot(JacketSlot slot, SongMetadata song, Color tint)
+        {
+            if (slot == null) return;
+
+            Sprite customFrame = GetOrLoadCustomJacketSuffix(song, "_frame");
+            Sprite customMask = GetOrLoadCustomJacketSuffix(song, "_mask");
+            Sprite customEffect = GetOrLoadCustomJacketSuffix(song, "_effect");
+            Sprite artSprite = GetOrBuildJacketSprite(song);
+
+            bool useCustomShape = customFrame != null;
+            Sprite frameSprite = useCustomShape ? customFrame : _octagramFrameSprite;
+
+            if (slot.FrameImg != null)
+            {
+                slot.FrameImg.sprite = frameSprite;
+                slot.FrameImg.color = tint;
+                slot.FrameImg.alphaHitTestMinimumThreshold =
+                    (slot.EnableAlphaHit && frameSprite != null && frameSprite.texture != null && frameSprite.texture.isReadable)
+                        ? 0.5f
+                        : 0f;
+            }
+
+            if (useCustomShape)
+            {
+                Vector2 fullSize = new Vector2(slot.StarSize, slot.StarSize);
+                if (slot.MaskRect != null) slot.MaskRect.sizeDelta = fullSize;
+                if (slot.MaskComp != null) slot.MaskComp.enabled = false;
+                if (slot.MaskImg != null) slot.MaskImg.enabled = false;
+                if (slot.BackingImg != null) slot.BackingImg.enabled = false;
+                if (slot.ArtImg != null)
+                {
+                    slot.ArtImg.rectTransform.sizeDelta = fullSize;
+                    slot.ArtImg.sprite = artSprite;
+                    slot.ArtImg.color = tint;
+                }
+            }
+            else
+            {
+                Vector2 diamondSize = new Vector2(slot.DiamondSize, slot.DiamondSize);
+                if (slot.MaskRect != null) slot.MaskRect.sizeDelta = diamondSize;
+                if (slot.MaskImg != null)
+                {
+                    slot.MaskImg.sprite = _diamondSprite;
+                    slot.MaskImg.enabled = true;
+                }
+                if (slot.MaskComp != null) slot.MaskComp.enabled = true;
+                if (slot.BackingImg != null)
+                {
+                    slot.BackingImg.rectTransform.sizeDelta = diamondSize;
+                    slot.BackingImg.enabled = true;
+                }
+                if (slot.ArtImg != null)
+                {
+                    slot.ArtImg.rectTransform.sizeDelta = diamondSize;
+                    slot.ArtImg.sprite = artSprite;
+                    slot.ArtImg.color = tint;
+                }
+            }
+
+            slot.HasEffect = customEffect != null;
+            if (slot.EffectMaskGo != null)
+            {
+                slot.EffectMaskGo.SetActive(slot.HasEffect);
+            }
+            if (slot.HasEffect)
+            {
+                Vector2 maskSize = useCustomShape
+                    ? new Vector2(slot.StarSize, slot.StarSize)
+                    : new Vector2(slot.DiamondSize, slot.DiamondSize);
+                Sprite maskSprite = (useCustomShape && customMask != null) ? customMask : _diamondSprite;
+                if (slot.EffectMaskRect != null) slot.EffectMaskRect.sizeDelta = maskSize;
+                if (slot.EffectMaskImg != null) slot.EffectMaskImg.sprite = maskSprite;
+                if (slot.EffectImg != null)
+                {
+                    slot.EffectImg.sprite = customEffect;
+                    slot.EffectImg.color = tint;
+                }
+                if (slot.EffectRect != null)
+                {
+                    slot.EffectRect.sizeDelta = new Vector2(slot.StarSize, slot.StarSize);
+                    slot.EffectRect.anchoredPosition = Vector2.zero;
+                }
+            }
+        }
+
+        private static void UpdateJacketEffectBob(JacketSlot slot, ref float phase, bool active)
+        {
+            if (slot == null || slot.EffectRect == null) return;
+            if (!active || !slot.HasEffect)
+            {
+                phase = 0f;
+                slot.EffectRect.anchoredPosition = Vector2.zero;
+                return;
+            }
+
+            phase += Time.deltaTime;
+            float travel = slot.StarSize * JacketEffectBobTravelRatio;
+            float y = travel * 0.5f * (1f - Mathf.Cos(phase * (Mathf.PI * 2f / JacketEffectBobPeriod)));
+            slot.EffectRect.anchoredPosition = new Vector2(0f, y);
         }
 
         private void CycleDifficulty(int delta)
@@ -1029,11 +1202,10 @@ namespace DoubleMouse
                 ? _songs[(oldCur - 1 + oldCount) % oldCount]
                 : _songs[(oldCur + 1) % oldCount];
 
-            if (_outgoingJacketRoot != null && _outgoingJacketArt != null && _outgoingStarFrame != null)
+            Color sideFrameCol = new Color(0.88f, 0.88f, 0.88f, 0.92f);
+            ApplySongToJacketSlot(_outgoingJacketSlot, exitingSong, sideFrameCol);
+            if (_outgoingJacketRoot != null)
             {
-                _outgoingJacketArt.sprite = GetOrBuildJacketSprite(exitingSong);
-                _outgoingJacketArt.color = new Color(0.88f, 0.88f, 0.88f, 0.92f);
-                _outgoingStarFrame.color = new Color(0.88f, 0.88f, 0.88f, 0.92f);
                 _outgoingJacketRoot.gameObject.SetActive(true);
             }
 
@@ -1048,6 +1220,7 @@ namespace DoubleMouse
             _carouselSlideDir = delta > 0 ? -1 : 1;
             _carouselSlideTimer = 0f;
             _carouselPopAnim = 1f;
+            _centerEffectPhase = 0f;
             RefreshSongSelectVisuals(false);
             ApplyCarouselSlideLayout(0f);
             if (_screen == ScreenState.SongSelect && _transitionPhase == TransitionPhase.None)
@@ -1077,10 +1250,7 @@ namespace DoubleMouse
             if (_diffPrevBtn != null) _diffPrevBtn.interactable = _selectedDifficulty > RhythmDifficulty.Stardust;
             if (_diffNextBtn != null) _diffNextBtn.interactable = _selectedDifficulty < RhythmDifficulty.Nova;
 
-            if (_centerStarFrame != null) _centerStarFrame.color = Color.white;
             Color sideFrameCol = new Color(0.88f, 0.88f, 0.88f, 0.92f);
-            if (_leftStarFrame != null) _leftStarFrame.color = sideFrameCol;
-            if (_rightStarFrame != null) _rightStarFrame.color = sideFrameCol;
 
             if (_songs != null && _songs.Count > 0)
             {
@@ -1093,17 +1263,9 @@ namespace DoubleMouse
                 var prevSong = _songs[prevIdx];
                 var nextSong = _songs[nextIdx];
 
-                if (_centerJacketArt != null) _centerJacketArt.sprite = GetOrBuildJacketSprite(curSong);
-                if (_leftJacketArt != null)
-                {
-                    _leftJacketArt.sprite = GetOrBuildJacketSprite(prevSong);
-                    _leftJacketArt.color = new Color(0.88f, 0.88f, 0.88f, 0.92f);
-                }
-                if (_rightJacketArt != null)
-                {
-                    _rightJacketArt.sprite = GetOrBuildJacketSprite(nextSong);
-                    _rightJacketArt.color = new Color(0.88f, 0.88f, 0.88f, 0.92f);
-                }
+                ApplySongToJacketSlot(_centerJacketSlot, curSong, Color.white);
+                ApplySongToJacketSlot(_leftJacketSlot, prevSong, sideFrameCol);
+                ApplySongToJacketSlot(_rightJacketSlot, nextSong, sideFrameCol);
 
                 var chart = ChartDatabase.LoadChart(curSong, _selectedDifficulty);
                 float bpm = chart != null && chart.bpm > 1f ? chart.bpm : curSong.bpm;
@@ -1177,6 +1339,8 @@ namespace DoubleMouse
             {
                 _centerJacketRoot.localScale = Vector3.one;
             }
+
+            UpdateJacketEffectBob(_centerJacketSlot, ref _centerEffectPhase, _carouselSlideDir == 0);
 
             if (_selectPermWarningBox != null)
             {
@@ -1726,14 +1890,12 @@ namespace DoubleMouse
             _resultBgImage.raycastTarget = false;
 
             // Left side: Song Jacket + Difficulty Label overlapping bottom tip of jacket
-            BuildJacketDisplay(
+            _resultJacketSlot = BuildJacketDisplay(
                 "ResultJacket",
                 _resultPanel.transform,
                 new Vector2(-430f, 83f),
                 599f,
-                538f,
-                out _resultJacketStarFrame,
-                out _resultJacketArt
+                538f
             );
 
             Sprite initDiffSprite = _diffEmblemSprites[0];
@@ -1879,14 +2041,8 @@ namespace DoubleMouse
                 _resultBgImage.sprite = _resultBgSprite != null ? _resultBgSprite : _softResultBgSprite;
             }
 
-            if (_resultJacketStarFrame != null)
-            {
-                _resultJacketStarFrame.color = Color.white;
-            }
-            if (_resultJacketArt != null)
-            {
-                _resultJacketArt.sprite = GetOrBuildJacketSprite(FindSongById(res.SongId) ?? CurrentSong);
-            }
+            ApplySongToJacketSlot(_resultJacketSlot, FindSongById(res.SongId) ?? CurrentSong, Color.white);
+            _resultEffectPhase = 0f;
             if (_resultDiffEmblem != null)
             {
                 Sprite diffSprite = _diffEmblemSprites[(int)res.Difficulty];
@@ -1957,7 +2113,7 @@ namespace DoubleMouse
             _transitionRightRect.sizeDelta = new Vector2(RefWidth, RefHeight);
             _transitionRightImg.raycastTarget = false;
 
-            BuildJacketDisplay("LoadingJacket", _transitionRightRect, new Vector2(680f, -250f), 454f, 408f, out _loadingStarFrame, out _loadingJacketArt);
+            _loadingJacketSlot = BuildJacketDisplay("LoadingJacket", _transitionRightRect, new Vector2(680f, -250f), 454f, 408f);
         }
 
         private void StartPlayTransition()
@@ -1973,8 +2129,7 @@ namespace DoubleMouse
             _transitionTargetScreen = targetScreen;
             if (_transitionLeftImg != null) _transitionLeftImg.color = RhythmDifficultyInfo.GetLoadingTopLeftColor(difficulty);
             if (_transitionRightImg != null) _transitionRightImg.color = RhythmDifficultyInfo.GetLoadingBottomRightColor(difficulty);
-            if (_loadingStarFrame != null) _loadingStarFrame.color = Color.white;
-            if (_loadingJacketArt != null) _loadingJacketArt.sprite = GetOrBuildJacketSprite(song);
+            ApplySongToJacketSlot(_loadingJacketSlot, song, Color.white);
 
             if (_transitionLeftRect != null) _transitionLeftRect.anchoredPosition = new Vector2(-RefWidth, 0f);
             if (_transitionRightRect != null) _transitionRightRect.anchoredPosition = new Vector2(RefWidth, 0f);
@@ -2082,6 +2237,7 @@ namespace DoubleMouse
                 ReloadSongList();
                 RefreshSongSelectVisuals(true);
                 _carouselSlideDir = 0;
+                _centerEffectPhase = 0f;
                 ResetCarouselToRest();
                 if (_transitionPhase == TransitionPhase.None)
                 {
@@ -2095,6 +2251,7 @@ namespace DoubleMouse
             }
             else if (next == ScreenState.Result)
             {
+                _resultEffectPhase = 0f;
                 _resultUnlockTimer = 0.8f;
                 if (_resultBackToSelectBtn != null) _resultBackToSelectBtn.interactable = false;
             }
