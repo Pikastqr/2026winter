@@ -1788,7 +1788,7 @@ namespace DoubleMouse
             var backGo = new GameObject("BackToSongSelectBtn");
             backGo.transform.SetParent(_resultPanel.transform, false);
             var backRect = backGo.AddComponent<RectTransform>();
-            backRect.anchoredPosition = new Vector2(666f, -462f);
+            backRect.anchoredPosition = new Vector2(636f, -430f);
             backRect.sizeDelta = new Vector2(555f, 126f);
 
             var backImg = backGo.AddComponent<Image>();
