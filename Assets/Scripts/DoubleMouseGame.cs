@@ -88,6 +88,7 @@ namespace DoubleMouse
         private float _captureIgnoreTimer = 0f;
 
         private Font _uiFont;
+        private bool _uiFontIsPreBold;
         private Font _resultFont;
         private Font _quanticoBoldFont;
         private Sprite _crosshairSprite;
@@ -296,7 +297,9 @@ namespace DoubleMouse
                 cam.clearFlags = CameraClearFlags.SolidColor;
             }
 
-            _uiFont = Font.CreateDynamicFontFromOSFont(
+            var bundledJpFont = Resources.Load<Font>("Fonts/GenChokuGothic-EMG3-Bold");
+            _uiFontIsPreBold = bundledJpFont != null;
+            _uiFont = bundledJpFont ?? Font.CreateDynamicFontFromOSFont(
                 new[] { "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "Meiryo", "MS Gothic", "Segoe UI", "Arial" },
                 64
             );
@@ -1108,7 +1111,11 @@ namespace DoubleMouse
 
                 if (_selectedSongTitleText != null)
                 {
-                    _selectedSongTitleText.text = $"{title} < BPM {bpm:0.#}>";
+                    string displayLine = $"{title} < BPM {bpm:0.#}>";
+                    _selectedSongTitleText.text = displayLine;
+                    bool asciiTitle = IsAsciiOnly(displayLine);
+                    _selectedSongTitleText.font = asciiTitle ? _quanticoBoldFont : _uiFont;
+                    _selectedSongTitleText.fontStyle = (!asciiTitle && !_uiFontIsPreBold) ? FontStyle.Bold : FontStyle.Normal;
                 }
             }
 
@@ -1696,7 +1703,8 @@ namespace DoubleMouse
                 _circleSprite,
                 _popClip,
                 _finishClip,
-                _quanticoBoldFont
+                _quanticoBoldFont,
+                _uiFontIsPreBold
             );
             _rhythmController.OnFinished += OnRhythmFinished;
         }
@@ -2396,6 +2404,12 @@ namespace DoubleMouse
             rect.sizeDelta = size * ss;
             rect.localScale = Vector3.one / ss;
 
+            if (_uiFontIsPreBold)
+            {
+                if (style == FontStyle.Bold) style = FontStyle.Normal;
+                else if (style == FontStyle.BoldAndItalic) style = FontStyle.Italic;
+            }
+
             var txt = go.AddComponent<Text>();
             txt.font = _uiFont;
             txt.text = content;
@@ -2407,6 +2421,16 @@ namespace DoubleMouse
             txt.verticalOverflow = VerticalWrapMode.Overflow;
             txt.raycastTarget = false;
             return txt;
+        }
+
+        private static bool IsAsciiOnly(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return true;
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (s[i] > 127) return false;
+            }
+            return true;
         }
 
         private static void EnableAlphaHitTest(Image img, float threshold = 0.5f)

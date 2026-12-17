@@ -182,6 +182,7 @@ namespace DoubleMouse
         private readonly GameObject _panel;
         private readonly Font _font;
         private readonly Font _quanticoFont;
+        private readonly bool _fontIsPreBold;
         private readonly AudioSource _sfxSource;
         private readonly AudioSource _musicSource;
         private readonly AudioClip _popClip;
@@ -325,12 +326,14 @@ namespace DoubleMouse
             Sprite circleSprite,
             AudioClip popClip,
             AudioClip finishClip,
-            Font quanticoFont = null)
+            Font quanticoFont = null,
+            bool fontIsPreBold = false)
         {
             _canvasRect = canvasRect;
             _panel = panel;
             _font = font;
             _quanticoFont = quanticoFont ?? font;
+            _fontIsPreBold = fontIsPreBold;
             _sfxSource = sfxSource;
             _musicSource = musicSource;
             _crosshairSprite = crosshairSprite;
@@ -589,7 +592,7 @@ namespace DoubleMouse
             _hudSongTitleText.text = hudLabel;
             bool asciiLabel = IsAsciiOnly(hudLabel);
             _hudSongTitleText.font = asciiLabel ? _quanticoFont : _font;
-            _hudSongTitleText.fontStyle = asciiLabel ? FontStyle.Normal : FontStyle.Bold;
+            _hudSongTitleText.fontStyle = (asciiLabel || _fontIsPreBold) ? FontStyle.Normal : FontStyle.Bold;
             UpdateHud();
 
             _musicSource.Stop();
@@ -2279,6 +2282,12 @@ namespace DoubleMouse
             rect.anchoredPosition = pos;
             rect.sizeDelta = size * ss;
             rect.localScale = Vector3.one / ss;
+
+            if (_fontIsPreBold)
+            {
+                if (style == FontStyle.Bold) style = FontStyle.Normal;
+                else if (style == FontStyle.BoldAndItalic) style = FontStyle.Italic;
+            }
 
             var txt = go.AddComponent<Text>();
             txt.font = _font;
