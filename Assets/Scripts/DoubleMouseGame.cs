@@ -128,8 +128,11 @@ namespace DoubleMouse
             public Image EffectMaskImg;
             public Image EffectImg;
             public RectTransform EffectRect;
+            public Image Effect2Img;
+            public RectTransform Effect2Rect;
             public bool EnableAlphaHit;
             public bool HasEffect;
+            public bool HasEffect2;
         }
 
         private Sprite _settingsButtonBgSprite;
@@ -194,8 +197,8 @@ namespace DoubleMouse
         private const float CarouselSideScale = 0.592f;
         private const float CarouselOffScale = 0.38f;
         private const float CarouselSlideDuration = 0.26f;
-        private const float JacketEffectBobPeriod = 2.6f;
-        private const float JacketEffectBobTravelRatio = 0.022f;
+        private const float JacketEffectBobPeriod = 3.6f;
+        private const float JacketEffectBobTravelRatio = 0.033f;
 
         private Image _selectBgImage;
         private Button _diffPrevBtn;
@@ -1043,6 +1046,10 @@ namespace DoubleMouse
             var effectImg = CreateImage("JacketEffect", effectMaskGo.transform, null, Color.white);
             effectImg.rectTransform.sizeDelta = new Vector2(starSize, starSize);
             effectImg.raycastTarget = false;
+
+            var effect2Img = CreateImage("JacketEffect2", effectMaskGo.transform, null, Color.white);
+            effect2Img.rectTransform.sizeDelta = new Vector2(starSize, starSize);
+            effect2Img.raycastTarget = false;
             effectMaskGo.SetActive(false);
 
             return new JacketSlot
@@ -1061,8 +1068,11 @@ namespace DoubleMouse
                 EffectMaskImg = effectMaskImg,
                 EffectImg = effectImg,
                 EffectRect = effectImg.rectTransform,
+                Effect2Img = effect2Img,
+                Effect2Rect = effect2Img.rectTransform,
                 EnableAlphaHit = enableAlphaHit,
-                HasEffect = false
+                HasEffect = false,
+                HasEffect2 = false
             };
         }
 
@@ -1086,6 +1096,7 @@ namespace DoubleMouse
             Sprite customFrame = GetOrLoadCustomJacketSuffix(song, "_frame");
             Sprite customMask = GetOrLoadCustomJacketSuffix(song, "_mask");
             Sprite customEffect = GetOrLoadCustomJacketSuffix(song, "_effect");
+            Sprite customEffect2 = GetOrLoadCustomJacketSuffix(song, "_effect2");
             Sprite artSprite = GetOrBuildJacketSprite(song);
 
             bool useCustomShape = customFrame != null;
@@ -1141,11 +1152,13 @@ namespace DoubleMouse
             }
 
             slot.HasEffect = customEffect != null;
+            slot.HasEffect2 = customEffect2 != null;
+            bool anyEffect = slot.HasEffect || slot.HasEffect2;
             if (slot.EffectMaskGo != null)
             {
-                slot.EffectMaskGo.SetActive(slot.HasEffect);
+                slot.EffectMaskGo.SetActive(anyEffect);
             }
-            if (slot.HasEffect)
+            if (anyEffect)
             {
                 Vector2 maskSize = useCustomShape
                     ? new Vector2(slot.StarSize, slot.StarSize)
@@ -1155,6 +1168,7 @@ namespace DoubleMouse
                 if (slot.EffectMaskImg != null) slot.EffectMaskImg.sprite = maskSprite;
                 if (slot.EffectImg != null)
                 {
+                    slot.EffectImg.enabled = slot.HasEffect;
                     slot.EffectImg.sprite = customEffect;
                     slot.EffectImg.color = tint;
                 }
@@ -1163,23 +1177,51 @@ namespace DoubleMouse
                     slot.EffectRect.sizeDelta = new Vector2(slot.StarSize, slot.StarSize);
                     slot.EffectRect.anchoredPosition = Vector2.zero;
                 }
+                if (slot.Effect2Img != null)
+                {
+                    slot.Effect2Img.enabled = slot.HasEffect2;
+                    slot.Effect2Img.sprite = customEffect2;
+                    slot.Effect2Img.color = tint;
+                }
+                if (slot.Effect2Rect != null)
+                {
+                    slot.Effect2Rect.sizeDelta = new Vector2(slot.StarSize, slot.StarSize);
+                    slot.Effect2Rect.anchoredPosition = Vector2.zero;
+                }
             }
         }
 
         private static void UpdateJacketEffectBob(JacketSlot slot, ref float phase, bool active)
         {
-            if (slot == null || slot.EffectRect == null) return;
-            if (!active || !slot.HasEffect)
+            if (slot == null) return;
+            if (!active || (!slot.HasEffect && !slot.HasEffect2))
             {
                 phase = 0f;
-                slot.EffectRect.anchoredPosition = Vector2.zero;
+                if (slot.EffectRect != null) slot.EffectRect.anchoredPosition = Vector2.zero;
+                if (slot.Effect2Rect != null) slot.Effect2Rect.anchoredPosition = Vector2.zero;
                 return;
             }
 
             phase += Time.deltaTime;
             float travel = slot.StarSize * JacketEffectBobTravelRatio;
-            float y = travel * 0.5f * (1f - Mathf.Cos(phase * (Mathf.PI * 2f / JacketEffectBobPeriod)));
-            slot.EffectRect.anchoredPosition = new Vector2(0f, y);
+            if (slot.HasEffect && slot.HasEffect2)
+            {
+                float u = (phase % JacketEffectBobPeriod) / JacketEffectBobPeriod;
+                float yA = u < (2f / 3f)
+                    ? travel * 0.5f * (1f - Mathf.Cos(3f * Mathf.PI * u))
+                    : 0f;
+                float yB = u >= (1f / 3f)
+                    ? travel * 0.5f * (1f - Mathf.Cos(3f * Mathf.PI * (u - 1f / 3f)))
+                    : 0f;
+                if (slot.EffectRect != null) slot.EffectRect.anchoredPosition = new Vector2(0f, yA);
+                if (slot.Effect2Rect != null) slot.Effect2Rect.anchoredPosition = new Vector2(0f, yB);
+            }
+            else
+            {
+                float y = travel * 0.5f * (1f - Mathf.Cos(phase * (Mathf.PI * 2f / 2.6f)));
+                if (slot.EffectRect != null) slot.EffectRect.anchoredPosition = new Vector2(0f, slot.HasEffect ? y : 0f);
+                if (slot.Effect2Rect != null) slot.Effect2Rect.anchoredPosition = new Vector2(0f, slot.HasEffect2 ? y : 0f);
+            }
         }
 
         private void CycleDifficulty(int delta)
