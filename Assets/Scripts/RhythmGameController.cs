@@ -306,12 +306,12 @@ namespace DoubleMouse
 
         private static readonly Vector2[] FinishStarTargets =
         {
-            new Vector2(-700f, 0f),
-            new Vector2(700f, 0f),
-            new Vector2(-365f, 300f),
-            new Vector2(365f, 300f),
-            new Vector2(-365f, -300f),
-            new Vector2(365f, -300f),
+            new Vector2(-1150f, 0f),
+            new Vector2(1150f, 0f),
+            new Vector2(-860f, 710f),
+            new Vector2(860f, 710f),
+            new Vector2(-860f, -710f),
+            new Vector2(860f, -710f),
         };
         private static readonly float[] FinishStarBaseAngles = { 16f, -16f, 10f, -10f, -14f, 14f };
         private static readonly float[] FinishApStreakAngles = { 44f, 44f, 44f, 136f, 136f, 136f };
@@ -2293,12 +2293,22 @@ namespace DoubleMouse
 
             if (_finishShowStars)
             {
-                float posP = Mathf.Clamp01(localT / 0.78f);
-                float posT = 1f - Mathf.Pow(1f - posP, 3.4f);
-                float scaleP = Mathf.Clamp01(localT / 0.22f);
-                float starScale = Mathf.Lerp(0.25f, 1.0f, 1f - Mathf.Pow(1f - scaleP, 3f));
-                float spinProgress = 1f - Mathf.Pow(1f - localT, 2.4f);
-                float drift = 1f + 0.06f * localT;
+                float posT = Mathf.Pow(localT, 0.78f);
+                float scaleP = Mathf.Clamp01(localT / 0.18f);
+                float starScale = Mathf.Lerp(0.30f, 1.0f, 1f - Mathf.Pow(1f - scaleP, 3f));
+                float starAlpha;
+                if (localT < 0.08f)
+                {
+                    starAlpha = Mathf.Lerp(0f, 1f, localT / 0.08f);
+                }
+                else if (localT < 0.88f)
+                {
+                    starAlpha = 1f;
+                }
+                else
+                {
+                    starAlpha = Mathf.Lerp(1f, 0f, Mathf.Clamp01((localT - 0.88f) / 0.12f));
+                }
 
                 for (int i = 0; i < _finishStarImgs.Length; i++)
                 {
@@ -2306,39 +2316,40 @@ namespace DoubleMouse
                     var rect = _finishStarRects[i];
                     if (img == null || rect == null || img.sprite == null) continue;
 
-                    rect.anchoredPosition = FinishStarTargets[i] * (posT * drift);
+                    rect.anchoredPosition = FinishStarTargets[i] * posT;
                     rect.sizeDelta = new Vector2(160f, 168f);
                     rect.localScale = Vector3.one * starScale;
                     float spinSign = (i % 2 == 0) ? 1f : -1f;
-                    rect.localRotation = Quaternion.Euler(0f, 0f, FinishStarBaseAngles[i] + spinSign * 50f * spinProgress);
-                    img.color = new Color(1f, 1f, 1f, bannerAlpha);
+                    rect.localRotation = Quaternion.Euler(0f, 0f, FinishStarBaseAngles[i] + spinSign * 140f * localT);
+                    img.color = new Color(1f, 1f, 1f, starAlpha);
                 }
             }
 
             if (_finishShowFcRays)
             {
-                float wInP = Mathf.Clamp01(localT / 0.18f);
-                float widthIn = Mathf.Lerp(4f, 44f, 1f - Mathf.Pow(1f - wInP, 3f));
-                float width = localT < 0.60f
+                float rayT = Mathf.Clamp01(localT / 0.72f);
+                float wInP = Mathf.Clamp01(rayT / 0.24f);
+                float widthIn = Mathf.Lerp(4f, 96f, 1f - Mathf.Pow(1f - wInP, 3f));
+                float width = rayT < 0.45f
                     ? widthIn
-                    : Mathf.Lerp(44f, 28f, Mathf.Clamp01((localT - 0.60f) / 0.40f));
+                    : Mathf.Lerp(96f, 56f, Mathf.Clamp01((rayT - 0.45f) / 0.55f));
 
-                float spinT = Mathf.SmoothStep(0f, 1f, Mathf.Pow(localT, 0.72f));
+                float spinT = Mathf.SmoothStep(0f, 1f, Mathf.Pow(rayT, 0.68f));
                 float baseAngle = -140f - 270f * spinT;
 
                 float rayAlpha;
-                if (localT < 0.10f)
+                if (rayT < 0.08f)
                 {
-                    rayAlpha = Mathf.Lerp(0f, 0.90f, localT / 0.10f);
+                    rayAlpha = Mathf.Lerp(0f, 0.63f, rayT / 0.08f);
                 }
-                else if (localT < 0.55f)
+                else if (rayT < 0.25f)
                 {
-                    rayAlpha = 0.90f;
+                    rayAlpha = 0.63f;
                 }
                 else
                 {
-                    float outP = Mathf.Clamp01((localT - 0.55f) / 0.45f);
-                    rayAlpha = Mathf.Lerp(0.90f, 0f, outP * outP);
+                    float outP = Mathf.Clamp01((rayT - 0.25f) / 0.75f);
+                    rayAlpha = 0.63f * Mathf.Pow(1f - outP, 1.4f);
                 }
 
                 for (int i = 0; i < _finishRayImgs.Length; i++)
@@ -2356,7 +2367,7 @@ namespace DoubleMouse
 
             if (_finishShowApStreaks)
             {
-                const float streakDur = 0.78f;
+                const float streakDur = 0.72f;
                 for (int i = 0; i < _finishApStreakImgs.Length; i++)
                 {
                     var img = _finishApStreakImgs[i];
@@ -2374,25 +2385,13 @@ namespace DoubleMouse
                     float rad = deg * Mathf.Deg2Rad;
                     Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
                     Vector2 normal = new Vector2(-dir.y, dir.x);
-                    float s = Mathf.Lerp(-1150f, 1600f, Mathf.Pow(p, 0.85f));
+                    float s = Mathf.Lerp(-1200f, 2250f, p);
 
                     rect.anchoredPosition = new Vector2(0f, -120f) + normal * FinishApStreakLaterals[i] + dir * s;
                     rect.sizeDelta = new Vector2(FinishApStreakLengths[i], FinishApStreakWidths[i]);
                     rect.localRotation = Quaternion.Euler(0f, 0f, deg);
 
-                    float streakAlpha;
-                    if (p < 0.10f)
-                    {
-                        streakAlpha = Mathf.Lerp(0f, 0.95f, p / 0.10f);
-                    }
-                    else if (p < 0.72f)
-                    {
-                        streakAlpha = 0.95f;
-                    }
-                    else
-                    {
-                        streakAlpha = Mathf.Lerp(0.95f, 0f, (p - 0.72f) / 0.28f);
-                    }
+                    float streakAlpha = p < 0.05f ? Mathf.Lerp(0f, 0.95f, p / 0.05f) : 0.95f;
                     img.color = new Color(1f, 1f, 1f, streakAlpha);
                 }
             }
