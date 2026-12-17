@@ -197,8 +197,9 @@ namespace DoubleMouse
         private const float CarouselSideScale = 0.592f;
         private const float CarouselOffScale = 0.38f;
         private const float CarouselSlideDuration = 0.26f;
-        private const float JacketEffectBobPeriod = 3.6f;
+        private const float JacketEffectBobPeriod = 2.6f;
         private const float JacketEffectBobTravelRatio = 0.033f;
+        private const float JacketEffectLayerBDelay = 0.45f;
 
         private Image _selectBgImage;
         private Button _diffPrevBtn;
@@ -1203,25 +1204,17 @@ namespace DoubleMouse
             }
 
             phase += Time.deltaTime;
+            float omega = (Mathf.PI * 2f) / JacketEffectBobPeriod;
             float travel = slot.StarSize * JacketEffectBobTravelRatio;
-            if (slot.HasEffect && slot.HasEffect2)
-            {
-                float u = (phase % JacketEffectBobPeriod) / JacketEffectBobPeriod;
-                float yA = u < (2f / 3f)
-                    ? travel * 0.5f * (1f - Mathf.Cos(3f * Mathf.PI * u))
-                    : 0f;
-                float yB = u >= (1f / 3f)
-                    ? travel * 0.5f * (1f - Mathf.Cos(3f * Mathf.PI * (u - 1f / 3f)))
-                    : 0f;
-                if (slot.EffectRect != null) slot.EffectRect.anchoredPosition = new Vector2(0f, yA);
-                if (slot.Effect2Rect != null) slot.Effect2Rect.anchoredPosition = new Vector2(0f, yB);
-            }
-            else
-            {
-                float y = travel * 0.5f * (1f - Mathf.Cos(phase * (Mathf.PI * 2f / 2.6f)));
-                if (slot.EffectRect != null) slot.EffectRect.anchoredPosition = new Vector2(0f, slot.HasEffect ? y : 0f);
-                if (slot.Effect2Rect != null) slot.Effect2Rect.anchoredPosition = new Vector2(0f, slot.HasEffect2 ? y : 0f);
-            }
+            float yA = slot.HasEffect
+                ? travel * 0.5f * (1f - Mathf.Cos(phase * omega))
+                : 0f;
+            float phaseB = Mathf.Max(0f, phase - JacketEffectLayerBDelay);
+            float yB = slot.HasEffect2
+                ? travel * 0.5f * (1f - Mathf.Cos(phaseB * omega))
+                : 0f;
+            if (slot.EffectRect != null) slot.EffectRect.anchoredPosition = new Vector2(0f, yA);
+            if (slot.Effect2Rect != null) slot.Effect2Rect.anchoredPosition = new Vector2(0f, yB);
         }
 
         private void CycleDifficulty(int delta)
