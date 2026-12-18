@@ -1190,6 +1190,182 @@ namespace DoubleMouse
             return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
         }
 
+        public static Sprite CreateGradientRaySprite(int width, int height, Color innerColor, Color outerColor)
+        {
+            var tex = NewTexture(width, height);
+            var pixels = new Color32[width * height];
+
+            for (int y = 0; y < height; y++)
+            {
+                float dy = Mathf.Min(y + 0.5f, height - (y + 0.5f));
+                float edgeAlpha = Mathf.Clamp01(dy / 2.0f);
+                for (int x = 0; x < width; x++)
+                {
+                    float u = (x + 0.5f) / width;
+                    Color c = Color.Lerp(innerColor, outerColor, u);
+                    c.a *= edgeAlpha;
+                    pixels[y * width + x] = ToColor32(c);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0f, 0.5f), 100f);
+        }
+
+        public static Sprite CreateGradientCapsuleSprite(int width, int height, Color tailColor, Color tipColor)
+        {
+            var tex = NewTexture(width, height);
+            var pixels = new Color32[width * height];
+            float cy = height * 0.5f;
+            float r = Mathf.Max(1f, cy - 1.5f);
+            float ax = cy;
+            float bx = width - cy;
+
+            for (int y = 0; y < height; y++)
+            {
+                float py = y + 0.5f;
+                for (int x = 0; x < width; x++)
+                {
+                    float px = x + 0.5f;
+                    float cx = Mathf.Clamp(px, ax, bx);
+                    float dx = px - cx;
+                    float dy = py - cy;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float alpha = Mathf.Clamp01((r + 0.75f - dist) / 1.5f);
+                    float u = (x + 0.5f) / width;
+                    Color c = Color.Lerp(tailColor, tipColor, u);
+                    c.a *= alpha;
+                    pixels[y * width + x] = ToColor32(c);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        public static Sprite CreateFourPointStarSprite(int size = 256, float innerRatio = 0.25f)
+        {
+            var tex = NewTexture(size, size);
+            var pixels = new Color32[size * size];
+
+            float outerR = size * 0.46f;
+            float innerR = outerR * Mathf.Clamp(innerRatio, 0.08f, 0.5f);
+            float cx = size * 0.5f;
+            float cy = size * 0.5f;
+            var poly = new Vector2[8];
+            for (int i = 0; i < 8; i++)
+            {
+                float rad = i * Mathf.PI * 0.25f;
+                float r = (i % 2 == 0) ? outerR : innerR;
+                poly[i] = new Vector2(cx + Mathf.Cos(rad) * r, cy + Mathf.Sin(rad) * r);
+            }
+
+            for (int y = 0; y < size; y++)
+            {
+                float py = y + 0.5f;
+                for (int x = 0; x < size; x++)
+                {
+                    float dist = SignedDistancePolygon(new Vector2(x + 0.5f, py), poly);
+                    byte aByte = AlphaToByte(0.5f - dist / 1.5f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, aByte);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        public static Sprite CreateCometTailSprite(int width = 256, int height = 32)
+        {
+            var tex = NewTexture(width, height);
+            var pixels = new Color32[width * height];
+            float cy = height * 0.5f;
+
+            for (int y = 0; y < height; y++)
+            {
+                float dy = Mathf.Abs((y + 0.5f) - cy);
+                for (int x = 0; x < width; x++)
+                {
+                    float u = (x + 0.5f) / width;
+                    float halfW = Mathf.Lerp(0.42f * height, 0.12f * height, u);
+                    float edgeAlpha = Mathf.Clamp01((halfW + 0.75f - dy) / 1.5f);
+                    float lengthAlpha = Mathf.Lerp(0.95f, 0f, Mathf.Pow(u, 1.15f));
+                    pixels[y * width + x] = new Color32(255, 255, 255, AlphaToByte(edgeAlpha * lengthAlpha));
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0f, 0.5f), 100f);
+        }
+
+        public static Sprite CreateKiteTailSprite(int width = 256, int height = 64)
+        {
+            var tex = NewTexture(width, height);
+            var pixels = new Color32[width * height];
+            float cy = height * 0.5f;
+            float splitX = width * 0.28f;
+            float halfH = height * 0.44f;
+            var poly = new[]
+            {
+                new Vector2(1.0f, cy),
+                new Vector2(splitX, cy + halfH),
+                new Vector2(width - 1.5f, cy),
+                new Vector2(splitX, cy - halfH)
+            };
+
+            for (int y = 0; y < height; y++)
+            {
+                float py = y + 0.5f;
+                for (int x = 0; x < width; x++)
+                {
+                    float px = x + 0.5f;
+                    float dist = SignedDistancePolygon(new Vector2(px, py), poly);
+                    float edgeAlpha = Mathf.Clamp01(0.5f - dist / 1.5f);
+                    float u = Mathf.Clamp01(px / width);
+                    float lengthAlpha = Mathf.Lerp(0.95f, 0.55f, u);
+                    pixels[y * width + x] = new Color32(255, 255, 255, AlphaToByte(edgeAlpha * lengthAlpha));
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0f, 0.5f), 100f);
+        }
+
+        public static Sprite CreateThinDiamondSprite(int width = 128, int height = 32)
+        {
+            var tex = NewTexture(width, height);
+            var pixels = new Color32[width * height];
+            float cx = width * 0.5f;
+            float cy = height * 0.5f;
+            var poly = new[]
+            {
+                new Vector2(1.5f, cy),
+                new Vector2(cx, height - 2f),
+                new Vector2(width - 1.5f, cy),
+                new Vector2(cx, 2f)
+            };
+
+            for (int y = 0; y < height; y++)
+            {
+                float py = y + 0.5f;
+                for (int x = 0; x < width; x++)
+                {
+                    float dist = SignedDistancePolygon(new Vector2(x + 0.5f, py), poly);
+                    byte aByte = AlphaToByte(0.5f - dist / 1.5f);
+                    pixels[y * width + x] = new Color32(255, 255, 255, aByte);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         private static Texture2D NewTexture(int width, int height)
         {
             return new Texture2D(width, height, TextureFormat.RGBA32, false)

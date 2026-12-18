@@ -38,7 +38,7 @@ def load_songs_registry():
         "songs": [
             {
                 "id": "pikaMusic",
-                "title": "pikaMusic",
+                "title": "ティルリア",
                 "audioFile": "pikaMusic.wav",
                 "bpm": 136.0,
                 "beatOffset": 0.0,

@@ -81,6 +81,19 @@ namespace DoubleMouse
         private static readonly Color OrangeMouseColor = new Color32(255, 145, 36, 255);
         private static readonly Color SecondaryBtnColor = new Color32(55, 22, 92, 255);
         private static readonly Color ModalCardColor = new Color32(28, 18, 48, 248);
+        private static readonly Color MenuBlueCursorColor = new Color32(0, 128, 255, 255);
+        private static readonly Color MenuOrangeCursorColor = new Color32(255, 166, 50, 255);
+        private static readonly Color MenuCyanNoteColor = new Color32(0, 255, 242, 255);
+        private static readonly Color MenuYellowNoteColor = new Color32(246, 255, 0, 255);
+
+        private sealed class MenuBurstRing
+        {
+            public RectTransform Rect;
+            public Image Image;
+            public float Elapsed;
+            public float Duration;
+            public Color BaseColor;
+        }
 
         private ScreenState _screen = ScreenState.Title;
         private ModalType _modal = ModalType.None;
@@ -88,9 +101,35 @@ namespace DoubleMouse
         private float _captureIgnoreTimer = 0f;
 
         private Font _uiFont;
+        private bool _uiFontIsPreBold;
         private Font _resultFont;
         private Font _quanticoBoldFont;
         private Sprite _crosshairSprite;
+        private Sprite _menuThinRingSprite;
+        private Sprite _menuThinStarSprite;
+        private GraphicRaycaster _canvasRaycaster;
+        private BaseInputModule _eventSystemInputModule;
+        private RectTransform _menuBurstLayer;
+        private readonly List<MenuBurstRing> _menuBursts = new List<MenuBurstRing>(16);
+        private Image _menuCursorImg;
+        private RectTransform _menuCursorRect;
+        private Color _menuCursorColor = MenuBlueCursorColor;
+        private float _menuCursorPulse;
+        private Vector2 _menuCursorPos;
+        private bool _virtualMenuActive;
+        private bool _virtualPrimaryDown;
+        private bool _osRightVirtualPressing;
+        private bool _pendingRelockOnRelease;
+        private int _relockRetryFrames;
+        private bool _editorExplicitEscUnlock;
+        private bool _osCursorBlanked;
+        private Texture2D _blankCursorTex;
+        private PointerEventData _virtualPointerData;
+        private readonly List<RaycastResult> _virtualRaycastResults = new List<RaycastResult>(16);
+        private GameObject _virtualHoveredGo;
+        private GameObject _virtualPressedGo;
+        private GameObject _virtualClickGo;
+        private GameObject _virtualDragGo;
         private Sprite _roundedRectSprite;
         private Sprite _circleSprite;
         private Sprite _solidTriSprite;
@@ -111,6 +150,29 @@ namespace DoubleMouse
         private Sprite _leftTriSprite;
         private Sprite _rightTriSprite;
         private Sprite _settingsCardBgSprite;
+        private sealed class JacketSlot
+        {
+            public RectTransform Root;
+            public float StarSize;
+            public float DiamondSize;
+            public Image FrameImg;
+            public RectTransform MaskRect;
+            public Image MaskImg;
+            public Mask MaskComp;
+            public Image BackingImg;
+            public Image ArtImg;
+            public GameObject EffectMaskGo;
+            public RectTransform EffectMaskRect;
+            public Image EffectMaskImg;
+            public Image EffectImg;
+            public RectTransform EffectRect;
+            public Image Effect2Img;
+            public RectTransform Effect2Rect;
+            public bool EnableAlphaHit;
+            public bool HasEffect;
+            public bool HasEffect2;
+        }
+
         private Sprite _settingsButtonBgSprite;
         private Sprite _settingsButtonBgSlicedSprite;
         private Sprite _settingsSliderTrackSprite;
@@ -118,6 +180,7 @@ namespace DoubleMouse
         private Sprite _settingsValueBoxSprite;
         private readonly Sprite[] _diffEmblemSprites = new Sprite[RhythmDifficultyInfo.Count];
         private readonly Dictionary<string, Sprite> _jacketCache = new Dictionary<string, Sprite>();
+        private readonly Dictionary<string, Sprite> _jacketExtraCache = new Dictionary<string, Sprite>();
 
         private AudioSource _sfxSource;
         private AudioSource _musicSource;
@@ -172,9 +235,12 @@ namespace DoubleMouse
         private const float CarouselSideScale = 0.592f;
         private const float CarouselOffScale = 0.38f;
         private const float CarouselSlideDuration = 0.26f;
+        private const float JacketEffectBobPeriod = 2.6f;
+        private const float JacketEffectBobTravelRatio = 0.033f;
+        private const float JacketEffectLayerBDelay = 0.45f;
 
         private Image _selectBgImage;
-        private Image _selectBannerImg;
+        private SelectBackgroundController _selectBgFx;
         private Button _diffPrevBtn;
         private Button _diffNextBtn;
         private Text _diffNameText;
@@ -187,8 +253,7 @@ namespace DoubleMouse
         private RectTransform _transitionRightRect;
         private Image _transitionLeftImg;
         private Image _transitionRightImg;
-        private Image _loadingStarFrame;
-        private Image _loadingJacketArt;
+        private JacketSlot _loadingJacketSlot;
         private TransitionPhase _transitionPhase = TransitionPhase.None;
         private ScreenState _transitionTargetScreen = ScreenState.Playing;
         private float _transitionTimer;
@@ -201,14 +266,11 @@ namespace DoubleMouse
         private CanvasGroup _leftJacketGroup;
         private CanvasGroup _rightJacketGroup;
         private CanvasGroup _outgoingJacketGroup;
-        private Image _centerStarFrame;
-        private Image _centerJacketArt;
-        private Image _leftStarFrame;
-        private Image _leftJacketArt;
-        private Image _rightStarFrame;
-        private Image _rightJacketArt;
-        private Image _outgoingStarFrame;
-        private Image _outgoingJacketArt;
+        private JacketSlot _centerJacketSlot;
+        private JacketSlot _leftJacketSlot;
+        private JacketSlot _rightJacketSlot;
+        private JacketSlot _outgoingJacketSlot;
+        private float _centerEffectPhase;
         private float _carouselSlideTimer;
         private int _carouselSlideDir;
         private Text _selectedSongTitleText;
@@ -257,8 +319,8 @@ namespace DoubleMouse
 
         // Result UI
         private Image _resultBgImage;
-        private Image _resultJacketStarFrame;
-        private Image _resultJacketArt;
+        private JacketSlot _resultJacketSlot;
+        private float _resultEffectPhase;
         private Image _resultDiffEmblem;
         private Image _resultRankImage;
         private Text _resultRateText;
@@ -297,7 +359,9 @@ namespace DoubleMouse
                 cam.clearFlags = CameraClearFlags.SolidColor;
             }
 
-            _uiFont = Font.CreateDynamicFontFromOSFont(
+            var bundledJpFont = Resources.Load<Font>("Fonts/GenChokuGothic-EMG3-Bold");
+            _uiFontIsPreBold = bundledJpFont != null;
+            _uiFont = bundledJpFont ?? Font.CreateDynamicFontFromOSFont(
                 new[] { "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "Meiryo", "MS Gothic", "Segoe UI", "Arial" },
                 64
             );
@@ -309,6 +373,8 @@ namespace DoubleMouse
                 ?? _uiFont;
 
             _crosshairSprite = ProceduralSprites.CreateCrosshairSprite(256);
+            _menuThinRingSprite = ProceduralSprites.CreateThinRingSprite(256);
+            _menuThinStarSprite = ProceduralSprites.CreateThinHollowStarSprite(512);
             _roundedRectSprite = ProceduralSprites.CreateRoundedRectSprite(192, 36);
             _circleSprite = ProceduralSprites.CreateCircleSprite(256);
             _solidTriSprite = ProceduralSprites.CreateTriangleSprite(192);
@@ -374,21 +440,58 @@ namespace DoubleMouse
 
             MultiMouseInput.Initialize();
             SetScreen(ScreenState.Title);
+            RequestAutoRelock(15);
+            ApplyMenuCursorLockForScreen(true);
             // Open mouse recognition settings modal immediately on game startup
             OpenModal(ModalType.MouseAssign, false);
         }
 
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus)
+            {
+                DeactivateVirtualMenuPointer();
+                _pendingRelockOnRelease = false;
+                _relockRetryFrames = 0;
+                Cursor.lockState = CursorLockMode.None;
+                RestoreOsCursor();
+                if (_menuCursorImg != null) _menuCursorImg.gameObject.SetActive(false);
+            }
+            else
+            {
+                RequestAutoRelock(12);
+                if (_screen == ScreenState.Playing)
+                {
+                    Cursor.lockState = CursorLockMode.Locked;
+                    ApplyHiddenOsCursor(true);
+                }
+                else
+                {
+                    ApplyMenuCursorLockForScreen(true);
+                }
+            }
+        }
+
         private void OnDestroy()
         {
+            DeactivateVirtualMenuPointer();
+            _pendingRelockOnRelease = false;
             Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            RestoreOsCursor();
+            if (_blankCursorTex != null)
+            {
+                Destroy(_blankCursorTex);
+                _blankCursorTex = null;
+            }
             MultiMouseInput.Shutdown();
         }
 
         private void OnApplicationQuit()
         {
+            DeactivateVirtualMenuPointer();
+            _pendingRelockOnRelease = false;
             Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            RestoreOsCursor();
             MultiMouseInput.Shutdown();
         }
 
@@ -403,7 +506,7 @@ namespace DoubleMouse
             {
                 _songs = new List<SongMetadata>
                 {
-                    new SongMetadata { id = "pikaMusic", title = "pikaMusic", audioFile = "pikaMusic.wav", bpm = 136.0f, beatOffset = 0.0f, duration = 105.509f, jacketColorA = "#5AB2FF", jacketColorB = "#1CF200" }
+                    new SongMetadata { id = "pikaMusic", title = "ティルリア", audioFile = "pikaMusic.wav", bpm = 136.0f, beatOffset = 0.0f, duration = 105.509f, jacketColorA = "#5AB2FF", jacketColorB = "#1CF200" }
                 };
             }
 
@@ -467,6 +570,7 @@ namespace DoubleMouse
                     break;
 
                 case ScreenState.Result:
+                    UpdateJacketEffectBob(_resultJacketSlot, ref _resultEffectPhase, true);
                     if (_resultUnlockTimer > 0f)
                     {
                         _resultUnlockTimer -= Time.deltaTime;
@@ -478,6 +582,540 @@ namespace DoubleMouse
                     }
                     break;
             }
+
+            UpdateMenuCursor();
+        }
+
+        private void EnsureBlankCursorTexture()
+        {
+            if (_blankCursorTex != null) return;
+            _blankCursorTex = new Texture2D(16, 16, TextureFormat.RGBA32, false);
+            _blankCursorTex.hideFlags = HideFlags.HideAndDontSave;
+            var clear = new Color32[16 * 16];
+            for (int i = 0; i < clear.Length; i++) clear[i] = new Color32(0, 0, 0, 0);
+            _blankCursorTex.SetPixels32(clear);
+            _blankCursorTex.Apply(false, false);
+        }
+
+        private void ApplyHiddenOsCursor(bool forceRefresh)
+        {
+            EnsureBlankCursorTexture();
+            if (!_osCursorBlanked)
+            {
+                Cursor.SetCursor(_blankCursorTex, Vector2.zero, CursorMode.Auto);
+                _osCursorBlanked = true;
+            }
+            if (forceRefresh)
+            {
+                Cursor.visible = true;
+            }
+            Cursor.visible = false;
+        }
+
+        private void RestoreOsCursor()
+        {
+            if (_osCursorBlanked)
+            {
+                Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
+                _osCursorBlanked = false;
+            }
+            Cursor.visible = true;
+        }
+
+        private void RequestAutoRelock(int frames = 12)
+        {
+            _editorExplicitEscUnlock = false;
+            _relockRetryFrames = Mathf.Max(_relockRetryFrames, frames);
+        }
+
+        private void ApplyMenuCursorLockForScreen(bool forceRefresh = false)
+        {
+            if (Application.isFocused && MultiMouseInput.HasPermission && MultiMouseInput.ConnectedCount > 0)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                ApplyHiddenOsCursor(forceRefresh);
+            }
+            else if (Application.isFocused)
+            {
+                Cursor.lockState = CursorLockMode.None;
+            }
+            else
+            {
+                Cursor.lockState = CursorLockMode.None;
+                RestoreOsCursor();
+            }
+        }
+
+        private void EnsureVirtualPointerReady()
+        {
+            if (_eventSystemInputModule == null && EventSystem.current != null)
+            {
+                _eventSystemInputModule = EventSystem.current.GetComponent<BaseInputModule>();
+            }
+            if (_virtualPointerData == null && EventSystem.current != null)
+            {
+                _virtualPointerData = new PointerEventData(EventSystem.current);
+            }
+        }
+
+        private void DeactivateVirtualMenuPointer()
+        {
+            if (_virtualHoveredGo != null && _virtualPointerData != null)
+            {
+                ExecuteEvents.Execute(_virtualHoveredGo, _virtualPointerData, ExecuteEvents.pointerExitHandler);
+            }
+            if (_virtualPressedGo != null && _virtualPointerData != null)
+            {
+                ExecuteEvents.Execute(_virtualPressedGo, _virtualPointerData, ExecuteEvents.pointerUpHandler);
+            }
+            if (_virtualDragGo != null && _virtualPointerData != null)
+            {
+                ExecuteEvents.Execute(_virtualDragGo, _virtualPointerData, ExecuteEvents.endDragHandler);
+            }
+            _virtualHoveredGo = null;
+            _virtualPressedGo = null;
+            _virtualClickGo = null;
+            _virtualDragGo = null;
+            _virtualPrimaryDown = false;
+            _osRightVirtualPressing = false;
+            _virtualMenuActive = false;
+
+            EnsureVirtualPointerReady();
+            if (_eventSystemInputModule != null && !_eventSystemInputModule.enabled)
+            {
+                _eventSystemInputModule.enabled = true;
+            }
+        }
+
+        private void UpdateMenuCursor()
+        {
+            if (_menuCursorImg == null || _menuCursorRect == null || _canvasRect == null) return;
+
+            if (_screen == ScreenState.Playing)
+            {
+                DeactivateVirtualMenuPointer();
+                ClearMenuBursts();
+                _pendingRelockOnRelease = false;
+                if (_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(false);
+                if (Application.isFocused)
+                {
+                    if (MultiMouseInput.HasPermission && MultiMouseInput.ConnectedCount > 0
+                        && (Cursor.lockState != CursorLockMode.Locked || _relockRetryFrames > 0))
+                    {
+                        bool wasLocked = Cursor.lockState == CursorLockMode.Locked;
+                        Cursor.lockState = CursorLockMode.Locked;
+                        ApplyHiddenOsCursor(!wasLocked || _relockRetryFrames == 1);
+                        if (_relockRetryFrames > 0) _relockRetryFrames--;
+                    }
+                    else
+                    {
+                        ApplyHiddenOsCursor(false);
+                    }
+                }
+                return;
+            }
+
+            UpdateMenuBursts();
+
+            bool hasMouse = TryGetMenuMouseState(out Vector2 osScreenPos, out bool osLeftDown, out bool osRightDown, out bool osLeftClicked, out bool osRightClicked);
+            bool insideView = Application.isFocused
+                && hasMouse
+                && osScreenPos.x >= 0f && osScreenPos.x <= Screen.width
+                && osScreenPos.y >= 0f && osScreenPos.y <= Screen.height;
+
+            if (_editorExplicitEscUnlock)
+            {
+                if (insideView && (osLeftClicked || osRightClicked))
+                {
+                    _editorExplicitEscUnlock = false;
+                    _pendingRelockOnRelease = true;
+                }
+                else
+                {
+                    if (_virtualMenuActive) DeactivateVirtualMenuPointer();
+                    RestoreOsCursor();
+                    if (_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(false);
+                    return;
+                }
+            }
+
+            if (Application.isFocused && MultiMouseInput.HasPermission && MultiMouseInput.ConnectedCount > 0)
+            {
+                if (Cursor.lockState != CursorLockMode.Locked)
+                {
+                    if (_relockRetryFrames > 0 || insideView || _pendingRelockOnRelease)
+                    {
+                        if (!osLeftDown && !osRightDown)
+                        {
+                            _pendingRelockOnRelease = false;
+                            Cursor.lockState = CursorLockMode.Locked;
+                            ApplyHiddenOsCursor(true);
+                            if (_relockRetryFrames > 0) _relockRetryFrames--;
+                        }
+                        else
+                        {
+                            _pendingRelockOnRelease = true;
+                        }
+                    }
+                }
+                else if (_relockRetryFrames > 0)
+                {
+                    _relockRetryFrames--;
+                    ApplyHiddenOsCursor(_relockRetryFrames == 0);
+                }
+            }
+
+            bool canVirtual = Application.isFocused
+                && MultiMouseInput.HasPermission
+                && MultiMouseInput.ConnectedCount > 0
+                && Cursor.lockState == CursorLockMode.Locked;
+
+            bool hasLeft = MultiMouseInput.TryGetLeftState(out var leftState);
+            bool hasRight = MultiMouseInput.TryGetRightState(out var rightState);
+            bool distinctRight = hasRight && (!hasLeft || MultiMouseInput.RightDeviceId != MultiMouseInput.LeftDeviceId);
+
+            bool leftActive = hasLeft && (leftState.MovedMagnitude > 0.5f || leftState.AnyClickedThisFrame);
+            bool rightActive = distinctRight && (rightState.MovedMagnitude > 0.5f || rightState.AnyClickedThisFrame);
+
+            if (leftActive && !rightActive)
+            {
+                _menuCursorColor = MenuBlueCursorColor;
+            }
+            else if (rightActive && !leftActive)
+            {
+                _menuCursorColor = MenuOrangeCursorColor;
+            }
+            else if (leftActive && rightActive)
+            {
+                bool leftDominant = (leftState.MovedMagnitude * _leftSensitivity) >= (rightState.MovedMagnitude * _rightSensitivity);
+                _menuCursorColor = leftDominant ? MenuBlueCursorColor : MenuOrangeCursorColor;
+            }
+
+            if (canVirtual)
+            {
+                _pendingRelockOnRelease = false;
+                EnsureVirtualPointerReady();
+                _virtualMenuActive = true;
+                if (_eventSystemInputModule != null && _eventSystemInputModule.enabled)
+                {
+                    _eventSystemInputModule.enabled = false;
+                }
+
+                Vector2 delta = Vector2.zero;
+                if (hasLeft && leftState.MovedMagnitude > 0f)
+                {
+                    delta += new Vector2(leftState.DeltaX * _leftSensitivity, -leftState.DeltaY * _leftSensitivity);
+                }
+                if (distinctRight && rightState.MovedMagnitude > 0f)
+                {
+                    delta += new Vector2(rightState.DeltaX * _rightSensitivity, -rightState.DeltaY * _rightSensitivity);
+                }
+
+                float maxX = RefWidth * 0.5f - 12f;
+                float maxY = RefHeight * 0.5f - 12f;
+                _menuCursorPos.x = Mathf.Clamp(_menuCursorPos.x + delta.x, -maxX, maxX);
+                _menuCursorPos.y = Mathf.Clamp(_menuCursorPos.y + delta.y, -maxY, maxY);
+
+                Vector3 worldPt = _viewportRect != null ? _viewportRect.TransformPoint(_menuCursorPos) : (Vector3)_menuCursorPos;
+                Vector2 screenPos = RectTransformUtility.WorldToScreenPoint(null, worldPt);
+                if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, screenPos, null, out Vector2 localPt))
+                {
+                    localPt = _menuCursorPos;
+                }
+
+                bool anyBurstClick = SpawnMenuClickBurstsForHands(localPt, hasLeft, leftState, distinctRight, rightState);
+                if (anyBurstClick)
+                {
+                    _menuCursorPulse = 1f;
+                }
+                else
+                {
+                    _menuCursorPulse = Mathf.Max(0f, _menuCursorPulse - Time.unscaledDeltaTime * 7f);
+                }
+
+                _menuCursorRect.anchoredPosition = localPt;
+                _menuCursorRect.localScale = Vector3.one * (1f + _menuCursorPulse * 0.30f);
+                _menuCursorImg.color = _menuCursorColor;
+                if (!_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(true);
+                ApplyHiddenOsCursor(false);
+
+                bool primaryDown = _captureTarget == CaptureTarget.None
+                    && ((hasLeft && leftState.AnyButtonDown) || (distinctRight && rightState.AnyButtonDown));
+                DispatchVirtualPointerUI(screenPos, primaryDown);
+                return;
+            }
+
+            if (_virtualMenuActive)
+            {
+                DeactivateVirtualMenuPointer();
+            }
+
+            if (!insideView)
+            {
+                _pendingRelockOnRelease = false;
+                _osRightVirtualPressing = false;
+                RestoreOsCursor();
+                if (_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(false);
+                return;
+            }
+
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, osScreenPos, null, out Vector2 osLocalPt))
+            {
+                _menuCursorRect.anchoredPosition = osLocalPt;
+            }
+            if (_viewportRect != null && RectTransformUtility.ScreenPointToLocalPointInRectangle(_viewportRect, osScreenPos, null, out Vector2 vpPt))
+            {
+                _menuCursorPos = new Vector2(
+                    Mathf.Clamp(vpPt.x, -RefWidth * 0.5f + 12f, RefWidth * 0.5f - 12f),
+                    Mathf.Clamp(vpPt.y, -RefHeight * 0.5f + 12f, RefHeight * 0.5f - 12f)
+                );
+            }
+
+            bool rawHandBursts = SpawnMenuClickBurstsForHands(osLocalPt, hasLeft, leftState, distinctRight, rightState);
+            if (!rawHandBursts && (osLeftClicked || osRightClicked))
+            {
+                Color noteCol = _menuCursorColor == MenuOrangeCursorColor ? MenuYellowNoteColor : MenuCyanNoteColor;
+                if (osLeftClicked) SpawnMenuBurst(osLocalPt, noteCol, false);
+                if (osRightClicked) SpawnMenuBurst(osLocalPt, noteCol, true);
+            }
+
+            if (rawHandBursts || osLeftClicked || osRightClicked)
+            {
+                _menuCursorPulse = 1f;
+            }
+            else
+            {
+                _menuCursorPulse = Mathf.Max(0f, _menuCursorPulse - Time.unscaledDeltaTime * 7f);
+            }
+
+            _menuCursorRect.localScale = Vector3.one * (1f + _menuCursorPulse * 0.30f);
+            _menuCursorImg.color = _menuCursorColor;
+            if (!_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(true);
+            ApplyHiddenOsCursor(false);
+
+            if (_captureTarget == CaptureTarget.None && !osLeftDown && (osRightDown || _osRightVirtualPressing))
+            {
+                DispatchVirtualPointerUI(osScreenPos, osRightDown);
+                _osRightVirtualPressing = osRightDown;
+            }
+            else if (_osRightVirtualPressing)
+            {
+                DispatchVirtualPointerUI(osScreenPos, false);
+                _osRightVirtualPressing = false;
+            }
+        }
+
+        private bool SpawnMenuClickBurstsForHands(
+            Vector2 canvasPos,
+            bool hasLeft,
+            MouseDeviceState leftState,
+            bool distinctRight,
+            MouseDeviceState rightState)
+        {
+            bool spawned = false;
+            if (hasLeft)
+            {
+                if (leftState.RightClickedThisFrame)
+                {
+                    SpawnMenuBurst(canvasPos, MenuCyanNoteColor, false);
+                    spawned = true;
+                }
+                if (leftState.LeftClickedThisFrame)
+                {
+                    SpawnMenuBurst(canvasPos, MenuCyanNoteColor, true);
+                    spawned = true;
+                }
+            }
+            if (distinctRight)
+            {
+                if (rightState.LeftClickedThisFrame)
+                {
+                    SpawnMenuBurst(canvasPos, MenuYellowNoteColor, false);
+                    spawned = true;
+                }
+                if (rightState.RightClickedThisFrame)
+                {
+                    SpawnMenuBurst(canvasPos, MenuYellowNoteColor, true);
+                    spawned = true;
+                }
+            }
+            return spawned;
+        }
+
+        private void SpawnMenuBurst(Vector2 canvasPos, Color color, bool isStar)
+        {
+            if (_menuBurstLayer == null) return;
+            Sprite sprite = isStar ? _menuThinStarSprite : _menuThinRingSprite;
+            if (sprite == null) return;
+
+            float baseSize = 76f;
+            float burstSize = isStar ? baseSize * 1.16f : baseSize;
+            var img = CreateImage("MenuBurst", _menuBurstLayer, sprite, new Color(color.r, color.g, color.b, 0.85f));
+            img.raycastTarget = false;
+            img.rectTransform.anchoredPosition = canvasPos;
+            img.rectTransform.sizeDelta = new Vector2(burstSize, burstSize);
+            img.rectTransform.localScale = Vector3.one * 0.5f;
+            _menuBursts.Add(new MenuBurstRing
+            {
+                Rect = img.rectTransform,
+                Image = img,
+                Elapsed = 0f,
+                Duration = 0.24f,
+                BaseColor = new Color(color.r, color.g, color.b, 0.85f)
+            });
+        }
+
+        private void UpdateMenuBursts()
+        {
+            for (int i = _menuBursts.Count - 1; i >= 0; i--)
+            {
+                var b = _menuBursts[i];
+                b.Elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(b.Elapsed / b.Duration);
+                if (t >= 1f)
+                {
+                    if (b.Rect != null) Destroy(b.Rect.gameObject);
+                    _menuBursts.RemoveAt(i);
+                    continue;
+                }
+                b.Rect.localScale = Vector3.one * Mathf.Lerp(0.55f, 1.55f, 1f - (1f - t) * (1f - t));
+                var c = b.BaseColor;
+                c.a *= (1f - t);
+                b.Image.color = c;
+            }
+        }
+
+        private void ClearMenuBursts()
+        {
+            for (int i = 0; i < _menuBursts.Count; i++)
+            {
+                if (_menuBursts[i].Rect != null) Destroy(_menuBursts[i].Rect.gameObject);
+            }
+            _menuBursts.Clear();
+        }
+
+        private void DispatchVirtualPointerUI(Vector2 screenPos, bool primaryDown)
+        {
+            if (_canvasRaycaster == null) return;
+            EnsureVirtualPointerReady();
+            if (_virtualPointerData == null) return;
+
+            Vector2 prevPos = _virtualPointerData.position;
+            _virtualPointerData.Reset();
+            _virtualPointerData.pointerId = -1;
+            _virtualPointerData.position = screenPos;
+            _virtualPointerData.delta = screenPos - prevPos;
+            _virtualPointerData.button = PointerEventData.InputButton.Left;
+
+            _virtualRaycastResults.Clear();
+            _canvasRaycaster.Raycast(_virtualPointerData, _virtualRaycastResults);
+
+            RaycastResult topHit = _virtualRaycastResults.Count > 0 ? _virtualRaycastResults[0] : default;
+            _virtualPointerData.pointerCurrentRaycast = topHit;
+            GameObject hitGo = topHit.gameObject;
+
+            GameObject newHover = hitGo != null ? ExecuteEvents.GetEventHandler<IPointerEnterHandler>(hitGo) : null;
+            if (newHover != _virtualHoveredGo)
+            {
+                if (_virtualHoveredGo != null)
+                {
+                    ExecuteEvents.Execute(_virtualHoveredGo, _virtualPointerData, ExecuteEvents.pointerExitHandler);
+                }
+                _virtualHoveredGo = newHover;
+                if (_virtualHoveredGo != null)
+                {
+                    ExecuteEvents.Execute(_virtualHoveredGo, _virtualPointerData, ExecuteEvents.pointerEnterHandler);
+                }
+            }
+
+            if (!_virtualPrimaryDown && primaryDown)
+            {
+                _virtualPointerData.pressPosition = screenPos;
+                _virtualPointerData.pointerPressRaycast = topHit;
+                _virtualPointerData.eligibleForClick = true;
+
+                if (hitGo != null)
+                {
+                    _virtualPressedGo = ExecuteEvents.ExecuteHierarchy(hitGo, _virtualPointerData, ExecuteEvents.pointerDownHandler);
+                    _virtualClickGo = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hitGo);
+                    _virtualDragGo = ExecuteEvents.GetEventHandler<IDragHandler>(hitGo);
+                    if (_virtualPressedGo == null)
+                    {
+                        _virtualPressedGo = _virtualClickGo ?? _virtualDragGo;
+                    }
+                    if (_virtualDragGo != null)
+                    {
+                        ExecuteEvents.Execute(_virtualDragGo, _virtualPointerData, ExecuteEvents.initializePotentialDrag);
+                        ExecuteEvents.Execute(_virtualDragGo, _virtualPointerData, ExecuteEvents.beginDragHandler);
+                    }
+                }
+                else
+                {
+                    _virtualPressedGo = null;
+                    _virtualClickGo = null;
+                    _virtualDragGo = null;
+                }
+            }
+            else if (_virtualPrimaryDown && primaryDown)
+            {
+                if (_virtualDragGo != null)
+                {
+                    _virtualPointerData.dragging = true;
+                    ExecuteEvents.Execute(_virtualDragGo, _virtualPointerData, ExecuteEvents.dragHandler);
+                }
+            }
+            else if (_virtualPrimaryDown && !primaryDown)
+            {
+                if (_virtualPressedGo != null)
+                {
+                    ExecuteEvents.Execute(_virtualPressedGo, _virtualPointerData, ExecuteEvents.pointerUpHandler);
+                }
+                if (hitGo != null && _virtualClickGo != null)
+                {
+                    GameObject curClick = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hitGo);
+                    if (curClick == _virtualClickGo)
+                    {
+                        ExecuteEvents.Execute(_virtualClickGo, _virtualPointerData, ExecuteEvents.pointerClickHandler);
+                    }
+                }
+                if (_virtualDragGo != null)
+                {
+                    ExecuteEvents.Execute(_virtualDragGo, _virtualPointerData, ExecuteEvents.endDragHandler);
+                }
+                _virtualPressedGo = null;
+                _virtualClickGo = null;
+                _virtualDragGo = null;
+            }
+
+            _virtualPrimaryDown = primaryDown;
+        }
+
+        private static bool TryGetMenuMouseState(out Vector2 screenPos, out bool leftDown, out bool rightDown, out bool leftClicked, out bool rightClicked)
+        {
+#if ENABLE_INPUT_SYSTEM
+            if (Mouse.current != null)
+            {
+                screenPos = Mouse.current.position.ReadValue();
+                leftDown = Mouse.current.leftButton.isPressed;
+                rightDown = Mouse.current.rightButton.isPressed || Mouse.current.middleButton.isPressed;
+                leftClicked = Mouse.current.leftButton.wasPressedThisFrame;
+                rightClicked = Mouse.current.rightButton.wasPressedThisFrame || Mouse.current.middleButton.wasPressedThisFrame;
+                return true;
+            }
+            screenPos = Vector2.zero;
+            leftDown = false;
+            rightDown = false;
+            leftClicked = false;
+            rightClicked = false;
+            return false;
+#else
+            screenPos = Input.mousePosition;
+            leftDown = Input.GetMouseButton(0);
+            rightDown = Input.GetMouseButton(1) || Input.GetMouseButton(2);
+            leftClicked = Input.GetMouseButtonDown(0);
+            rightClicked = Input.GetMouseButtonDown(1) || Input.GetMouseButtonDown(2);
+            return true;
+#endif
         }
 
         private void HandleEscape()
@@ -486,34 +1124,50 @@ namespace DoubleMouse
             {
                 _captureTarget = CaptureTarget.None;
                 RefreshMouseAssignModalUI();
+                RequestAutoRelock(12);
                 return;
             }
 
             if (_modal != ModalType.None)
             {
                 CloseModal();
+                RequestAutoRelock(12);
                 return;
             }
 
             if (_transitionPhase != TransitionPhase.None)
             {
+                RequestAutoRelock(12);
                 return;
             }
 
             if (_screen == ScreenState.Playing)
             {
                 _rhythmController?.StopGame();
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
+                RequestAutoRelock(12);
+                ApplyMenuCursorLockForScreen(true);
                 StartScreenTransition(ScreenState.SongSelect, CurrentSong, _selectedDifficulty);
             }
             else if (_screen == ScreenState.Result)
             {
+                RequestAutoRelock(12);
                 StartScreenTransition(ScreenState.SongSelect, CurrentSong, _selectedDifficulty);
             }
             else if (_screen == ScreenState.SongSelect)
             {
+                RequestAutoRelock(12);
                 StartScreenTransition(ScreenState.Title, CurrentSong, _selectedDifficulty);
+            }
+            else
+            {
+#if UNITY_EDITOR
+                _editorExplicitEscUnlock = true;
+                _relockRetryFrames = 0;
+                _pendingRelockOnRelease = false;
+                DeactivateVirtualMenuPointer();
+                RestoreOsCursor();
+                if (_menuCursorImg != null) _menuCursorImg.gameObject.SetActive(false);
+#endif
             }
         }
 
@@ -537,17 +1191,19 @@ namespace DoubleMouse
 
         private void EnsureEventSystem()
         {
-            if (FindAnyObjectByType<EventSystem>() != null)
+            var existing = FindAnyObjectByType<EventSystem>();
+            if (existing != null)
             {
+                _eventSystemInputModule = existing.GetComponent<BaseInputModule>();
                 return;
             }
             var esGo = new GameObject("EventSystem");
             DontDestroyOnLoad(esGo);
             esGo.AddComponent<EventSystem>();
 #if ENABLE_INPUT_SYSTEM
-            esGo.AddComponent<InputSystemUIInputModule>();
+            _eventSystemInputModule = esGo.AddComponent<InputSystemUIInputModule>();
 #else
-            esGo.AddComponent<StandaloneInputModule>();
+            _eventSystemInputModule = esGo.AddComponent<StandaloneInputModule>();
 #endif
         }
 
@@ -564,7 +1220,7 @@ namespace DoubleMouse
             scaler.referenceResolution = new Vector2(RefWidth, RefHeight);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
-            canvasGo.AddComponent<GraphicRaycaster>();
+            _canvasRaycaster = canvasGo.AddComponent<GraphicRaycaster>();
             _canvasRect = canvasGo.GetComponent<RectTransform>();
 
             var letterboxBg = CreateImage("LetterboxBg", _canvasRect, null, Color.black);
@@ -591,6 +1247,20 @@ namespace DoubleMouse
             BuildSharedAnimatedBorder();
             BuildTransitionPanel();
             BuildModals();
+
+            var burstLayerGo = new GameObject("MenuBurstLayer");
+            burstLayerGo.transform.SetParent(_canvasRect, false);
+            _menuBurstLayer = burstLayerGo.AddComponent<RectTransform>();
+            StretchFull(_menuBurstLayer);
+
+            _menuCursorImg = CreateImage("MenuCrosshairCursor", _canvasRect, _crosshairSprite, _menuCursorColor);
+            _menuCursorImg.raycastTarget = false;
+            _menuCursorRect = _menuCursorImg.rectTransform;
+            _menuCursorRect.anchorMin = new Vector2(0.5f, 0.5f);
+            _menuCursorRect.anchorMax = new Vector2(0.5f, 0.5f);
+            _menuCursorRect.pivot = new Vector2(0.5f, 0.5f);
+            _menuCursorRect.sizeDelta = new Vector2(96f, 96f);
+            _menuCursorImg.gameObject.SetActive(false);
         }
 
         // =========================================================
@@ -792,34 +1462,11 @@ namespace DoubleMouse
             StretchFull(_selectBgImage.rectTransform);
             _selectBgImage.raycastTarget = false;
 
-            // Top-left inverted trapezoid banner "曲選択画面"
-            var bannerSprite = ProceduralSprites.CreateBorderedParallelogramSprite(
-                1060, 232,
-                0.0f, 1.0f,
-                0.06f, 0.86f,
-                0f,
-                Color.white,
-                Color.clear
-            );
-            _selectBannerImg = CreateImage("TopLeftBanner", _songSelectPanel.transform, bannerSprite, RhythmDifficultyInfo.GetSelectDarkPanelColor(_selectedDifficulty));
-            _selectBannerImg.rectTransform.anchorMin = new Vector2(0f, 1f);
-            _selectBannerImg.rectTransform.anchorMax = new Vector2(0f, 1f);
-            _selectBannerImg.rectTransform.pivot = new Vector2(0f, 1f);
-            _selectBannerImg.rectTransform.anchoredPosition = Vector2.zero;
-            _selectBannerImg.rectTransform.sizeDelta = new Vector2(530f, 116f);
-            _selectBannerImg.raycastTarget = false;
-
-            CreateText(
-                "BannerLabel",
-                _selectBannerImg.transform,
-                "曲選択画面",
-                new Vector2(-18f, 0f),
-                new Vector2(460f, 100f),
-                54,
-                Color.white,
-                FontStyle.Bold,
-                TextAnchor.MiddleCenter
-            );
+            var bgFxGo = new GameObject("SelectBgFxLayer");
+            bgFxGo.transform.SetParent(_songSelectPanel.transform, false);
+            var bgFxRect = bgFxGo.AddComponent<RectTransform>();
+            StretchFull(bgFxRect);
+            _selectBgFx = new SelectBackgroundController(bgFxRect);
 
             // Top-center Difficulty Selector: ◀ [ Difficulty Box ] ▶
             _diffPrevBtn = CreateIconButton(
@@ -885,45 +1532,49 @@ namespace DoubleMouse
             _selectedSongTitleText = CreateText(
                 "SelectedSongTitle",
                 _songSelectPanel.transform,
-                "pikaMusic   —   BPM 136  (0 Notes)",
-                new Vector2(0f, 322f),
-                new Vector2(960f, 44f),
-                26,
+                "ティルリア <BPM 136>",
+                new Vector2(0f, 314f),
+                new Vector2(1400f, 76f),
+                52,
                 Color.white,
-                FontStyle.Bold,
+                FontStyle.Normal,
                 TextAnchor.MiddleCenter
             );
+            _selectedSongTitleText.font = _quanticoBoldFont;
+            _selectedSongTitleText.horizontalOverflow = HorizontalWrapMode.Overflow;
             var titleShadow = _selectedSongTitleText.gameObject.AddComponent<Shadow>();
             titleShadow.effectColor = new Color(0f, 0f, 0f, 0.72f);
-            titleShadow.effectDistance = new Vector2(8f, -8f);
+            titleShadow.effectDistance = new Vector2(6f, -6f);
 
             // Center Song Carousel: [PrevJacket] [CenterJacket] [NextJacket] inside CarouselLayer, with arrows above
             var carouselLayer = CreatePanel("CarouselLayer", _songSelectPanel.transform);
 
-            _outgoingJacketRoot = BuildJacketDisplay("OutgoingSongJacket", carouselLayer.transform, new Vector2(0f, CarouselY), 454f, 408f, out _outgoingStarFrame, out _outgoingJacketArt);
-            _outgoingStarFrame.raycastTarget = false;
+            _outgoingJacketSlot = BuildJacketDisplay("OutgoingSongJacket", carouselLayer.transform, new Vector2(0f, CarouselY), 454f, 408f);
+            _outgoingJacketRoot = _outgoingJacketSlot.Root;
+            _outgoingJacketSlot.FrameImg.raycastTarget = false;
             _outgoingJacketGroup = _outgoingJacketRoot.gameObject.AddComponent<CanvasGroup>();
             _outgoingJacketGroup.blocksRaycasts = false;
             _outgoingJacketGroup.interactable = false;
             _outgoingJacketRoot.gameObject.SetActive(false);
 
-            _leftJacketRoot = BuildJacketDisplay("PrevSongJacket", carouselLayer.transform, new Vector2(-CarouselSideX, CarouselY), 454f, 408f, out _leftStarFrame, out _leftJacketArt);
+            _leftJacketSlot = BuildJacketDisplay("PrevSongJacket", carouselLayer.transform, new Vector2(-CarouselSideX, CarouselY), 454f, 408f, true);
+            _leftJacketRoot = _leftJacketSlot.Root;
             _leftJacketRoot.localScale = Vector3.one * CarouselSideScale;
             _leftJacketGroup = _leftJacketRoot.gameObject.AddComponent<CanvasGroup>();
-            EnableAlphaHitTest(_leftStarFrame);
             var leftCardBtn = _leftJacketRoot.gameObject.AddComponent<Button>();
-            leftCardBtn.targetGraphic = _leftStarFrame;
+            leftCardBtn.targetGraphic = _leftJacketSlot.FrameImg;
             leftCardBtn.onClick.AddListener(() => CycleSong(-1));
 
-            _rightJacketRoot = BuildJacketDisplay("NextSongJacket", carouselLayer.transform, new Vector2(CarouselSideX, CarouselY), 454f, 408f, out _rightStarFrame, out _rightJacketArt);
+            _rightJacketSlot = BuildJacketDisplay("NextSongJacket", carouselLayer.transform, new Vector2(CarouselSideX, CarouselY), 454f, 408f, true);
+            _rightJacketRoot = _rightJacketSlot.Root;
             _rightJacketRoot.localScale = Vector3.one * CarouselSideScale;
             _rightJacketGroup = _rightJacketRoot.gameObject.AddComponent<CanvasGroup>();
-            EnableAlphaHitTest(_rightStarFrame);
             var rightCardBtn = _rightJacketRoot.gameObject.AddComponent<Button>();
-            rightCardBtn.targetGraphic = _rightStarFrame;
+            rightCardBtn.targetGraphic = _rightJacketSlot.FrameImg;
             rightCardBtn.onClick.AddListener(() => CycleSong(1));
 
-            _centerJacketRoot = BuildJacketDisplay("CenterSongJacket", carouselLayer.transform, new Vector2(0f, CarouselY), 454f, 408f, out _centerStarFrame, out _centerJacketArt);
+            _centerJacketSlot = BuildJacketDisplay("CenterSongJacket", carouselLayer.transform, new Vector2(0f, CarouselY), 454f, 408f);
+            _centerJacketRoot = _centerJacketSlot.Root;
             _centerJacketGroup = _centerJacketRoot.gameObject.AddComponent<CanvasGroup>();
 
             var songPrevArrow = CreateIconButton(
@@ -935,7 +1586,7 @@ namespace DoubleMouse
                 CyanArrowColor,
                 180f
             );
-            songPrevArrow.onClick.AddListener(() => CycleSong(1));
+            songPrevArrow.onClick.AddListener(() => CycleSong(-1));
 
             var songNextArrow = CreateIconButton(
                 "SongNextArrow",
@@ -946,7 +1597,7 @@ namespace DoubleMouse
                 YellowArrowColor,
                 0f
             );
-            songNextArrow.onClick.AddListener(() => CycleSong(-1));
+            songNextArrow.onClick.AddListener(() => CycleSong(1));
 
             // Bottom gray corner caps behind the 4 slanted setting buttons (non-clickable) + 4 gapless blue buttons
             Color grayFill = new Color32(108, 114, 128, 255);
@@ -993,14 +1644,13 @@ namespace DoubleMouse
             _selectPermWarningBox = CreatePermissionWarningBox(_songSelectPanel.transform, new Vector2(0f, -225f));
         }
 
-        private RectTransform BuildJacketDisplay(
+        private JacketSlot BuildJacketDisplay(
             string name,
             Transform parent,
             Vector2 pos,
             float starSize,
             float diamondSize,
-            out Image starFrameImg,
-            out Image artImg)
+            bool enableAlphaHit = false)
         {
             var rootGo = new GameObject(name);
             rootGo.transform.SetParent(parent, false);
@@ -1008,8 +1658,13 @@ namespace DoubleMouse
             rootRect.anchoredPosition = pos;
             rootRect.sizeDelta = new Vector2(starSize, starSize);
 
-            starFrameImg = CreateImage("StarburstFrame", rootGo.transform, _octagramFrameSprite, Color.white);
+            var starFrameImg = CreateImage("StarburstFrame", rootGo.transform, _octagramFrameSprite, Color.white);
             starFrameImg.rectTransform.sizeDelta = new Vector2(starSize, starSize);
+            starFrameImg.raycastTarget = enableAlphaHit;
+            if (enableAlphaHit)
+            {
+                EnableAlphaHitTest(starFrameImg);
+            }
 
             var maskGo = new GameObject("DiamondMask");
             maskGo.transform.SetParent(rootGo.transform, false);
@@ -1025,11 +1680,191 @@ namespace DoubleMouse
             backingImg.rectTransform.sizeDelta = new Vector2(diamondSize, diamondSize);
             backingImg.raycastTarget = false;
 
-            artImg = CreateImage("JacketArt", maskGo.transform, null, Color.white);
+            var artImg = CreateImage("JacketArt", maskGo.transform, null, Color.white);
             artImg.rectTransform.sizeDelta = new Vector2(diamondSize, diamondSize);
             artImg.raycastTarget = false;
 
-            return rootRect;
+            var effectMaskGo = new GameObject("EffectMask");
+            effectMaskGo.transform.SetParent(rootGo.transform, false);
+            var effectMaskRect = effectMaskGo.AddComponent<RectTransform>();
+            effectMaskRect.sizeDelta = new Vector2(diamondSize, diamondSize);
+            var effectMaskImg = effectMaskGo.AddComponent<Image>();
+            effectMaskImg.sprite = _diamondSprite;
+            effectMaskImg.raycastTarget = false;
+            var effectMask = effectMaskGo.AddComponent<Mask>();
+            effectMask.showMaskGraphic = false;
+
+            var effectImg = CreateImage("JacketEffect", effectMaskGo.transform, null, Color.white);
+            effectImg.rectTransform.sizeDelta = new Vector2(starSize, starSize);
+            effectImg.raycastTarget = false;
+
+            var effect2Img = CreateImage("JacketEffect2", effectMaskGo.transform, null, Color.white);
+            effect2Img.rectTransform.sizeDelta = new Vector2(starSize, starSize);
+            effect2Img.raycastTarget = false;
+            effectMaskGo.SetActive(false);
+
+            return new JacketSlot
+            {
+                Root = rootRect,
+                StarSize = starSize,
+                DiamondSize = diamondSize,
+                FrameImg = starFrameImg,
+                MaskRect = maskRect,
+                MaskImg = maskImg,
+                MaskComp = mask,
+                BackingImg = backingImg,
+                ArtImg = artImg,
+                EffectMaskGo = effectMaskGo,
+                EffectMaskRect = effectMaskRect,
+                EffectMaskImg = effectMaskImg,
+                EffectImg = effectImg,
+                EffectRect = effectImg.rectTransform,
+                Effect2Img = effect2Img,
+                Effect2Rect = effect2Img.rectTransform,
+                EnableAlphaHit = enableAlphaHit,
+                HasEffect = false,
+                HasEffect2 = false
+            };
+        }
+
+        private Sprite GetOrLoadCustomJacketSuffix(SongMetadata song, string suffix)
+        {
+            if (song == null || string.IsNullOrEmpty(song.id) || string.IsNullOrEmpty(suffix)) return null;
+            string key = $"{song.id}:{suffix}";
+            if (_jacketExtraCache.TryGetValue(key, out Sprite cached))
+            {
+                return cached;
+            }
+            Sprite loaded = ChartDatabase.TryLoadCustomJacketSuffix(song, suffix);
+            _jacketExtraCache[key] = loaded;
+            return loaded;
+        }
+
+        private void ApplySongToJacketSlot(JacketSlot slot, SongMetadata song, Color tint)
+        {
+            if (slot == null) return;
+
+            Sprite customFrame = GetOrLoadCustomJacketSuffix(song, "_frame");
+            Sprite customMask = GetOrLoadCustomJacketSuffix(song, "_mask");
+            Sprite customEffect = GetOrLoadCustomJacketSuffix(song, "_effect");
+            Sprite customEffect2 = GetOrLoadCustomJacketSuffix(song, "_effect2");
+            Sprite artSprite = GetOrBuildJacketSprite(song);
+
+            bool useCustomShape = customFrame != null;
+            Sprite frameSprite = useCustomShape ? customFrame : _octagramFrameSprite;
+
+            if (slot.FrameImg != null)
+            {
+                slot.FrameImg.sprite = null;
+                slot.FrameImg.alphaHitTestMinimumThreshold = 0f;
+                slot.FrameImg.sprite = frameSprite;
+                slot.FrameImg.color = tint;
+                if (slot.EnableAlphaHit)
+                {
+                    EnableAlphaHitTest(slot.FrameImg);
+                }
+            }
+
+            if (useCustomShape)
+            {
+                Vector2 fullSize = new Vector2(slot.StarSize, slot.StarSize);
+                if (slot.MaskRect != null) slot.MaskRect.sizeDelta = fullSize;
+                if (slot.MaskComp != null) slot.MaskComp.enabled = false;
+                if (slot.MaskImg != null) slot.MaskImg.enabled = false;
+                if (slot.BackingImg != null) slot.BackingImg.enabled = false;
+                if (slot.ArtImg != null)
+                {
+                    slot.ArtImg.rectTransform.sizeDelta = fullSize;
+                    slot.ArtImg.sprite = artSprite;
+                    slot.ArtImg.color = tint;
+                }
+            }
+            else
+            {
+                Vector2 diamondSize = new Vector2(slot.DiamondSize, slot.DiamondSize);
+                if (slot.MaskRect != null) slot.MaskRect.sizeDelta = diamondSize;
+                if (slot.MaskImg != null)
+                {
+                    slot.MaskImg.sprite = _diamondSprite;
+                    slot.MaskImg.enabled = true;
+                }
+                if (slot.MaskComp != null) slot.MaskComp.enabled = true;
+                if (slot.BackingImg != null)
+                {
+                    slot.BackingImg.rectTransform.sizeDelta = diamondSize;
+                    slot.BackingImg.enabled = true;
+                }
+                if (slot.ArtImg != null)
+                {
+                    slot.ArtImg.rectTransform.sizeDelta = diamondSize;
+                    slot.ArtImg.sprite = artSprite;
+                    slot.ArtImg.color = tint;
+                }
+            }
+
+            slot.HasEffect = customEffect != null;
+            slot.HasEffect2 = customEffect2 != null;
+            bool anyEffect = slot.HasEffect || slot.HasEffect2;
+            if (slot.EffectMaskGo != null)
+            {
+                slot.EffectMaskGo.SetActive(anyEffect);
+            }
+            if (anyEffect)
+            {
+                Vector2 maskSize = useCustomShape
+                    ? new Vector2(slot.StarSize, slot.StarSize)
+                    : new Vector2(slot.DiamondSize, slot.DiamondSize);
+                Sprite maskSprite = (useCustomShape && customMask != null) ? customMask : _diamondSprite;
+                if (slot.EffectMaskRect != null) slot.EffectMaskRect.sizeDelta = maskSize;
+                if (slot.EffectMaskImg != null) slot.EffectMaskImg.sprite = maskSprite;
+                if (slot.EffectImg != null)
+                {
+                    slot.EffectImg.enabled = slot.HasEffect;
+                    slot.EffectImg.sprite = customEffect;
+                    slot.EffectImg.color = tint;
+                }
+                if (slot.EffectRect != null)
+                {
+                    slot.EffectRect.sizeDelta = new Vector2(slot.StarSize, slot.StarSize);
+                    slot.EffectRect.anchoredPosition = Vector2.zero;
+                }
+                if (slot.Effect2Img != null)
+                {
+                    slot.Effect2Img.enabled = slot.HasEffect2;
+                    slot.Effect2Img.sprite = customEffect2;
+                    slot.Effect2Img.color = tint;
+                }
+                if (slot.Effect2Rect != null)
+                {
+                    slot.Effect2Rect.sizeDelta = new Vector2(slot.StarSize, slot.StarSize);
+                    slot.Effect2Rect.anchoredPosition = Vector2.zero;
+                }
+            }
+        }
+
+        private static void UpdateJacketEffectBob(JacketSlot slot, ref float phase, bool active)
+        {
+            if (slot == null) return;
+            if (!active || (!slot.HasEffect && !slot.HasEffect2))
+            {
+                phase = 0f;
+                if (slot.EffectRect != null) slot.EffectRect.anchoredPosition = Vector2.zero;
+                if (slot.Effect2Rect != null) slot.Effect2Rect.anchoredPosition = Vector2.zero;
+                return;
+            }
+
+            phase += Time.deltaTime;
+            float omega = (Mathf.PI * 2f) / JacketEffectBobPeriod;
+            float travel = slot.StarSize * JacketEffectBobTravelRatio;
+            float yA = slot.HasEffect
+                ? travel * 0.5f * (1f - Mathf.Cos(phase * omega))
+                : 0f;
+            float phaseB = Mathf.Max(0f, phase - JacketEffectLayerBDelay);
+            float yB = slot.HasEffect2
+                ? travel * 0.5f * (1f - Mathf.Cos(phaseB * omega))
+                : 0f;
+            if (slot.EffectRect != null) slot.EffectRect.anchoredPosition = new Vector2(0f, yA);
+            if (slot.Effect2Rect != null) slot.Effect2Rect.anchoredPosition = new Vector2(0f, yB);
         }
 
         private void CycleDifficulty(int delta)
@@ -1054,11 +1889,9 @@ namespace DoubleMouse
                 ? _songs[(oldCur - 1 + oldCount) % oldCount]
                 : _songs[(oldCur + 1) % oldCount];
 
-            if (_outgoingJacketRoot != null && _outgoingJacketArt != null && _outgoingStarFrame != null)
+            ApplySongToJacketSlot(_outgoingJacketSlot, exitingSong, Color.white);
+            if (_outgoingJacketRoot != null)
             {
-                _outgoingJacketArt.sprite = GetOrBuildJacketSprite(exitingSong);
-                _outgoingJacketArt.color = new Color(0.88f, 0.88f, 0.88f, 0.92f);
-                _outgoingStarFrame.color = new Color(0.88f, 0.88f, 0.88f, 0.92f);
                 _outgoingJacketRoot.gameObject.SetActive(true);
             }
 
@@ -1073,6 +1906,7 @@ namespace DoubleMouse
             _carouselSlideDir = delta > 0 ? -1 : 1;
             _carouselSlideTimer = 0f;
             _carouselPopAnim = 1f;
+            _centerEffectPhase = 0f;
             RefreshSongSelectVisuals(false);
             ApplyCarouselSlideLayout(0f);
             if (_screen == ScreenState.SongSelect && _transitionPhase == TransitionPhase.None)
@@ -1093,8 +1927,8 @@ namespace DoubleMouse
                 if (_selectBgImage != null) _selectBgImage.color = _currentSelectBgColor;
                 if (_masterBgImage != null) _masterBgImage.color = _currentSelectBgColor;
             }
+            _selectBgFx?.SetDifficulty(_selectedDifficulty, instantBg);
 
-            if (_selectBannerImg != null) _selectBannerImg.color = darkPanel;
             if (_diffBoxBg != null) _diffBoxBg.color = darkPanel;
             if (_diffNameText != null) _diffNameText.text = RhythmDifficultyInfo.GetDisplayName(_selectedDifficulty);
             if (_diffNameOutlineOuter != null) _diffNameOutlineOuter.effectColor = outlineCol;
@@ -1102,11 +1936,6 @@ namespace DoubleMouse
 
             if (_diffPrevBtn != null) _diffPrevBtn.interactable = _selectedDifficulty > RhythmDifficulty.Stardust;
             if (_diffNextBtn != null) _diffNextBtn.interactable = _selectedDifficulty < RhythmDifficulty.Nova;
-
-            if (_centerStarFrame != null) _centerStarFrame.color = Color.white;
-            Color sideFrameCol = new Color(0.88f, 0.88f, 0.88f, 0.92f);
-            if (_leftStarFrame != null) _leftStarFrame.color = sideFrameCol;
-            if (_rightStarFrame != null) _rightStarFrame.color = sideFrameCol;
 
             if (_songs != null && _songs.Count > 0)
             {
@@ -1119,26 +1948,21 @@ namespace DoubleMouse
                 var prevSong = _songs[prevIdx];
                 var nextSong = _songs[nextIdx];
 
-                if (_centerJacketArt != null) _centerJacketArt.sprite = GetOrBuildJacketSprite(curSong);
-                if (_leftJacketArt != null)
-                {
-                    _leftJacketArt.sprite = GetOrBuildJacketSprite(prevSong);
-                    _leftJacketArt.color = new Color(0.88f, 0.88f, 0.88f, 0.92f);
-                }
-                if (_rightJacketArt != null)
-                {
-                    _rightJacketArt.sprite = GetOrBuildJacketSprite(nextSong);
-                    _rightJacketArt.color = new Color(0.88f, 0.88f, 0.88f, 0.92f);
-                }
+                ApplySongToJacketSlot(_centerJacketSlot, curSong, Color.white);
+                ApplySongToJacketSlot(_leftJacketSlot, prevSong, Color.white);
+                ApplySongToJacketSlot(_rightJacketSlot, nextSong, Color.white);
 
                 var chart = ChartDatabase.LoadChart(curSong, _selectedDifficulty);
-                int noteCount = chart != null && chart.notes != null ? chart.notes.Count : 0;
                 float bpm = chart != null && chart.bpm > 1f ? chart.bpm : curSong.bpm;
                 string title = !string.IsNullOrEmpty(curSong.title) ? curSong.title : curSong.id;
 
                 if (_selectedSongTitleText != null)
                 {
-                    _selectedSongTitleText.text = $"{title}   —   BPM {bpm:0.#}  ({noteCount} Notes)";
+                    string displayLine = $"{title} <BPM {bpm:0.#}>";
+                    _selectedSongTitleText.text = displayLine;
+                    bool asciiTitle = IsAsciiOnly(displayLine);
+                    _selectedSongTitleText.font = asciiTitle ? _quanticoBoldFont : _uiFont;
+                    _selectedSongTitleText.fontStyle = (!asciiTitle && !_uiFontIsPreBold) ? FontStyle.Bold : FontStyle.Normal;
                 }
             }
 
@@ -1176,6 +2000,7 @@ namespace DoubleMouse
             _currentSelectBgColor = Color.Lerp(_currentSelectBgColor, _targetSelectBgColor, Mathf.Clamp01(Time.deltaTime * 11f));
             if (_selectBgImage != null) _selectBgImage.color = _currentSelectBgColor;
             if (_masterBgImage != null) _masterBgImage.color = _currentSelectBgColor;
+            _selectBgFx?.Tick(Time.deltaTime);
 
             if (_carouselSlideDir != 0)
             {
@@ -1200,6 +2025,8 @@ namespace DoubleMouse
             {
                 _centerJacketRoot.localScale = Vector3.one;
             }
+
+            UpdateJacketEffectBob(_centerJacketSlot, ref _centerEffectPhase, _carouselSlideDir == 0);
 
             if (_selectPermWarningBox != null)
             {
@@ -1265,10 +2092,10 @@ namespace DoubleMouse
                     _outgoingJacketRoot.localScale = Vector3.one * Mathf.Lerp(CarouselSideScale, CarouselOffScale, e);
                 }
 
-                if (_centerJacketGroup != null) _centerJacketGroup.alpha = Mathf.Lerp(0.92f, 1f, e);
-                if (_leftJacketGroup != null) _leftJacketGroup.alpha = Mathf.Lerp(1f, 0.92f, e);
-                if (_rightJacketGroup != null) _rightJacketGroup.alpha = Mathf.Lerp(0f, 0.92f, e);
-                if (_outgoingJacketGroup != null) _outgoingJacketGroup.alpha = Mathf.Lerp(0.92f, 0f, e);
+                if (_centerJacketGroup != null) _centerJacketGroup.alpha = 1f;
+                if (_leftJacketGroup != null) _leftJacketGroup.alpha = 1f;
+                if (_rightJacketGroup != null) _rightJacketGroup.alpha = Mathf.Lerp(0f, 1f, e);
+                if (_outgoingJacketGroup != null) _outgoingJacketGroup.alpha = Mathf.Lerp(1f, 0f, e);
 
                 if (_outgoingJacketRoot != null) _outgoingJacketRoot.SetAsFirstSibling();
                 if (_rightJacketRoot != null) _rightJacketRoot.SetSiblingIndex(1);
@@ -1307,10 +2134,10 @@ namespace DoubleMouse
                     _outgoingJacketRoot.localScale = Vector3.one * Mathf.Lerp(CarouselSideScale, CarouselOffScale, e);
                 }
 
-                if (_centerJacketGroup != null) _centerJacketGroup.alpha = Mathf.Lerp(0.92f, 1f, e);
-                if (_rightJacketGroup != null) _rightJacketGroup.alpha = Mathf.Lerp(1f, 0.92f, e);
-                if (_leftJacketGroup != null) _leftJacketGroup.alpha = Mathf.Lerp(0f, 0.92f, e);
-                if (_outgoingJacketGroup != null) _outgoingJacketGroup.alpha = Mathf.Lerp(0.92f, 0f, e);
+                if (_centerJacketGroup != null) _centerJacketGroup.alpha = 1f;
+                if (_rightJacketGroup != null) _rightJacketGroup.alpha = 1f;
+                if (_leftJacketGroup != null) _leftJacketGroup.alpha = Mathf.Lerp(0f, 1f, e);
+                if (_outgoingJacketGroup != null) _outgoingJacketGroup.alpha = Mathf.Lerp(1f, 0f, e);
 
                 if (_outgoingJacketRoot != null) _outgoingJacketRoot.SetAsFirstSibling();
                 if (_leftJacketRoot != null) _leftJacketRoot.SetSiblingIndex(1);
@@ -1726,7 +2553,8 @@ namespace DoubleMouse
                 _circleSprite,
                 _popClip,
                 _finishClip,
-                _quanticoBoldFont
+                _quanticoBoldFont,
+                _uiFontIsPreBold
             );
             _rhythmController.OnFinished += OnRhythmFinished;
         }
@@ -1748,14 +2576,12 @@ namespace DoubleMouse
             _resultBgImage.raycastTarget = false;
 
             // Left side: Song Jacket + Difficulty Label overlapping bottom tip of jacket
-            BuildJacketDisplay(
+            _resultJacketSlot = BuildJacketDisplay(
                 "ResultJacket",
                 _resultPanel.transform,
                 new Vector2(-430f, 83f),
                 599f,
-                538f,
-                out _resultJacketStarFrame,
-                out _resultJacketArt
+                538f
             );
 
             Sprite initDiffSprite = _diffEmblemSprites[0];
@@ -1810,7 +2636,7 @@ namespace DoubleMouse
             var backGo = new GameObject("BackToSongSelectBtn");
             backGo.transform.SetParent(_resultPanel.transform, false);
             var backRect = backGo.AddComponent<RectTransform>();
-            backRect.anchoredPosition = new Vector2(666f, -462f);
+            backRect.anchoredPosition = new Vector2(636f, -430f);
             backRect.sizeDelta = new Vector2(555f, 126f);
 
             var backImg = backGo.AddComponent<Image>();
@@ -1901,14 +2727,8 @@ namespace DoubleMouse
                 _resultBgImage.sprite = _resultBgSprite != null ? _resultBgSprite : _softResultBgSprite;
             }
 
-            if (_resultJacketStarFrame != null)
-            {
-                _resultJacketStarFrame.color = Color.white;
-            }
-            if (_resultJacketArt != null)
-            {
-                _resultJacketArt.sprite = GetOrBuildJacketSprite(FindSongById(res.SongId) ?? CurrentSong);
-            }
+            ApplySongToJacketSlot(_resultJacketSlot, FindSongById(res.SongId) ?? CurrentSong, Color.white);
+            _resultEffectPhase = 0f;
             if (_resultDiffEmblem != null)
             {
                 Sprite diffSprite = _diffEmblemSprites[(int)res.Difficulty];
@@ -1945,9 +2765,8 @@ namespace DoubleMouse
             if (_resultGoodValueText != null) _resultGoodValueText.text = res.GoodCount.ToString();
             if (_resultMissValueText != null) _resultMissValueText.text = res.MissCount.ToString();
 
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-
+            RequestAutoRelock(12);
+            ApplyMenuCursorLockForScreen(true);
             StartScreenTransition(ScreenState.Result, FindSongById(res.SongId) ?? CurrentSong, res.Difficulty);
         }
 
@@ -1979,7 +2798,7 @@ namespace DoubleMouse
             _transitionRightRect.sizeDelta = new Vector2(RefWidth, RefHeight);
             _transitionRightImg.raycastTarget = false;
 
-            BuildJacketDisplay("LoadingJacket", _transitionRightRect, new Vector2(680f, -250f), 454f, 408f, out _loadingStarFrame, out _loadingJacketArt);
+            _loadingJacketSlot = BuildJacketDisplay("LoadingJacket", _transitionRightRect, new Vector2(680f, -250f), 454f, 408f);
         }
 
         private void StartPlayTransition()
@@ -1995,8 +2814,7 @@ namespace DoubleMouse
             _transitionTargetScreen = targetScreen;
             if (_transitionLeftImg != null) _transitionLeftImg.color = RhythmDifficultyInfo.GetLoadingTopLeftColor(difficulty);
             if (_transitionRightImg != null) _transitionRightImg.color = RhythmDifficultyInfo.GetLoadingBottomRightColor(difficulty);
-            if (_loadingStarFrame != null) _loadingStarFrame.color = Color.white;
-            if (_loadingJacketArt != null) _loadingJacketArt.sprite = GetOrBuildJacketSprite(song);
+            ApplySongToJacketSlot(_loadingJacketSlot, song, Color.white);
 
             if (_transitionLeftRect != null) _transitionLeftRect.anchoredPosition = new Vector2(-RefWidth, 0f);
             if (_transitionRightRect != null) _transitionRightRect.anchoredPosition = new Vector2(RefWidth, 0f);
@@ -2045,13 +2863,19 @@ namespace DoubleMouse
                 {
                     _transitionPhase = TransitionPhase.None;
                     if (_transitionPanel != null) _transitionPanel.SetActive(false);
+                    RequestAutoRelock(8);
                     if (_screen == ScreenState.Playing)
                     {
+                        ApplyHiddenOsCursor(true);
                         _rhythmController?.BeginCountdown();
                     }
-                    else if (_screen == ScreenState.SongSelect)
+                    else
                     {
-                        BeginSongPreview(CurrentSong, 0f);
+                        ApplyMenuCursorLockForScreen(true);
+                        if (_screen == ScreenState.SongSelect)
+                        {
+                            BeginSongPreview(CurrentSong, 0f);
+                        }
                     }
                 }
             }
@@ -2080,11 +2904,18 @@ namespace DoubleMouse
                 _sharedBorderRoot.SetActive(true);
             }
 
-            if (next != ScreenState.Playing)
+            if (next == ScreenState.Playing)
+            {
+                DeactivateVirtualMenuPointer();
+                ClearMenuBursts();
+                RequestAutoRelock(12);
+                ApplyHiddenOsCursor(true);
+            }
+            else
             {
                 _rhythmController?.StopGame();
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
+                RequestAutoRelock(12);
+                ApplyMenuCursorLockForScreen(true);
             }
 
             if (next != ScreenState.SongSelect)
@@ -2104,6 +2935,7 @@ namespace DoubleMouse
                 ReloadSongList();
                 RefreshSongSelectVisuals(true);
                 _carouselSlideDir = 0;
+                _centerEffectPhase = 0f;
                 ResetCarouselToRest();
                 if (_transitionPhase == TransitionPhase.None)
                 {
@@ -2117,6 +2949,7 @@ namespace DoubleMouse
             }
             else if (next == ScreenState.Result)
             {
+                _resultEffectPhase = 0f;
                 _resultUnlockTimer = 0.8f;
                 if (_resultBackToSelectBtn != null) _resultBackToSelectBtn.interactable = false;
             }
@@ -2426,6 +3259,12 @@ namespace DoubleMouse
             rect.sizeDelta = size * ss;
             rect.localScale = Vector3.one / ss;
 
+            if (_uiFontIsPreBold)
+            {
+                if (style == FontStyle.Bold) style = FontStyle.Normal;
+                else if (style == FontStyle.BoldAndItalic) style = FontStyle.Italic;
+            }
+
             var txt = go.AddComponent<Text>();
             txt.font = _uiFont;
             txt.text = content;
@@ -2439,11 +3278,28 @@ namespace DoubleMouse
             return txt;
         }
 
+        private static bool IsAsciiOnly(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return true;
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (s[i] > 127) return false;
+            }
+            return true;
+        }
+
         private static void EnableAlphaHitTest(Image img, float threshold = 0.5f)
         {
             if (img != null && img.sprite != null && img.sprite.texture != null && img.sprite.texture.isReadable)
             {
-                img.alphaHitTestMinimumThreshold = threshold;
+                try
+                {
+                    img.alphaHitTestMinimumThreshold = threshold;
+                }
+                catch (System.InvalidOperationException)
+                {
+                    // Texture is Crunch-compressed or otherwise disallows alpha hit testing
+                }
             }
         }
 
