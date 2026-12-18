@@ -171,6 +171,8 @@ namespace DoubleMouse
             public bool EnableAlphaHit;
             public bool HasEffect;
             public bool HasEffect2;
+            public AnimatedJacketData AnimData;
+            public int LastAnimFrame;
         }
 
         private Sprite _settingsButtonBgSprite;
@@ -181,6 +183,8 @@ namespace DoubleMouse
         private readonly Sprite[] _diffEmblemSprites = new Sprite[RhythmDifficultyInfo.Count];
         private readonly Dictionary<string, Sprite> _jacketCache = new Dictionary<string, Sprite>();
         private readonly Dictionary<string, Sprite> _jacketExtraCache = new Dictionary<string, Sprite>();
+        private readonly Dictionary<string, AnimatedJacketData> _jacketAnimCache = new Dictionary<string, AnimatedJacketData>();
+        private float _jacketAnimClock;
 
         private AudioSource _sfxSource;
         private AudioSource _musicSource;
@@ -542,6 +546,8 @@ namespace DoubleMouse
                 UpdateModal();
             }
 
+            _jacketAnimClock += Time.unscaledDeltaTime;
+
             if (_transitionPhase != TransitionPhase.None)
             {
                 UpdatePlayTransition();
@@ -571,6 +577,7 @@ namespace DoubleMouse
 
                 case ScreenState.Result:
                     UpdateJacketEffectBob(_resultJacketSlot, ref _resultEffectPhase, true);
+                    UpdateJacketFrameAnim(_resultJacketSlot);
                     if (_resultUnlockTimer > 0f)
                     {
                         _resultUnlockTimer -= Time.deltaTime;
@@ -1740,6 +1747,41 @@ namespace DoubleMouse
             return loaded;
         }
 
+        private AnimatedJacketData GetOrLoadCustomJacketAnim(SongMetadata song)
+        {
+            if (song == null || string.IsNullOrEmpty(song.id)) return null;
+            if (_jacketAnimCache.TryGetValue(song.id, out AnimatedJacketData cached))
+            {
+                return cached;
+            }
+            AnimatedJacketData loaded = ChartDatabase.TryLoadCustomJacketAnimation(song);
+            _jacketAnimCache[song.id] = loaded;
+            return loaded;
+        }
+
+        private Sprite GetAnimatedJacketFrame(AnimatedJacketData anim, out int frameIndex)
+        {
+            int count = anim.Frames.Length;
+            float dur = Mathf.Max(0.02f, anim.FrameDuration);
+            frameIndex = Mathf.FloorToInt(_jacketAnimClock / dur) % count;
+            if (frameIndex < 0) frameIndex += count;
+            return anim.Frames[frameIndex];
+        }
+
+        private void UpdateJacketFrameAnim(JacketSlot slot)
+        {
+            if (slot == null || slot.ArtImg == null || slot.AnimData == null || slot.AnimData.Frames == null || slot.AnimData.Frames.Length == 0)
+            {
+                return;
+            }
+            Sprite frame = GetAnimatedJacketFrame(slot.AnimData, out int frameIdx);
+            if (frameIdx != slot.LastAnimFrame)
+            {
+                slot.LastAnimFrame = frameIdx;
+                slot.ArtImg.sprite = frame;
+            }
+        }
+
         private void ApplySongToJacketSlot(JacketSlot slot, SongMetadata song, Color tint)
         {
             if (slot == null) return;
@@ -1748,7 +1790,19 @@ namespace DoubleMouse
             Sprite customMask = GetOrLoadCustomJacketSuffix(song, "_mask");
             Sprite customEffect = GetOrLoadCustomJacketSuffix(song, "_effect");
             Sprite customEffect2 = GetOrLoadCustomJacketSuffix(song, "_effect2");
-            Sprite artSprite = GetOrBuildJacketSprite(song);
+            AnimatedJacketData anim = GetOrLoadCustomJacketAnim(song);
+            slot.AnimData = anim;
+            slot.LastAnimFrame = -1;
+            Sprite artSprite;
+            if (anim != null && anim.Frames != null && anim.Frames.Length > 0)
+            {
+                artSprite = GetAnimatedJacketFrame(anim, out int frameIdx);
+                slot.LastAnimFrame = frameIdx;
+            }
+            else
+            {
+                artSprite = GetOrBuildJacketSprite(song);
+            }
 
             bool useCustomShape = customFrame != null;
             Sprite frameSprite = useCustomShape ? customFrame : _octagramFrameSprite;
@@ -2027,6 +2081,13 @@ namespace DoubleMouse
             }
 
             UpdateJacketEffectBob(_centerJacketSlot, ref _centerEffectPhase, _carouselSlideDir == 0);
+            UpdateJacketFrameAnim(_centerJacketSlot);
+            UpdateJacketFrameAnim(_leftJacketSlot);
+            UpdateJacketFrameAnim(_rightJacketSlot);
+            if (_carouselSlideDir != 0)
+            {
+                UpdateJacketFrameAnim(_outgoingJacketSlot);
+            }
 
             if (_selectPermWarningBox != null)
             {
@@ -2827,6 +2888,7 @@ namespace DoubleMouse
         private void UpdatePlayTransition()
         {
             _transitionTimer += Time.unscaledDeltaTime;
+            UpdateJacketFrameAnim(_loadingJacketSlot);
 
             if (_transitionPhase == TransitionPhase.Closing)
             {

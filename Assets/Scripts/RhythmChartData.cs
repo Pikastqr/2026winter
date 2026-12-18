@@ -178,6 +178,20 @@ namespace DoubleMouse
     }
 
     [Serializable]
+    public class JacketAnimConfig
+    {
+        public int frameCount = 0;
+        public float frameDuration = 0.6f;
+        public bool pointFilter = true;
+    }
+
+    public sealed class AnimatedJacketData
+    {
+        public Sprite[] Frames;
+        public float FrameDuration;
+    }
+
+    [Serializable]
     public class RhythmNoteData
     {
         public int type;
@@ -434,6 +448,63 @@ namespace DoubleMouse
                 new Vector2(0.5f, 0.5f),
                 100f
             );
+        }
+
+        public static AnimatedJacketData TryLoadCustomJacketAnimation(SongMetadata song)
+        {
+            if (song == null || string.IsNullOrEmpty(song.id)) return null;
+            string resourcePath = "Jackets/" + song.id + "_anim";
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex == null)
+            {
+                return null;
+            }
+
+            JacketAnimConfig cfg = null;
+            var cfgAsset = Resources.Load<TextAsset>(resourcePath);
+            if (cfgAsset != null && !string.IsNullOrEmpty(cfgAsset.text))
+            {
+                try
+                {
+                    cfg = JsonUtility.FromJson<JacketAnimConfig>(cfgAsset.text);
+                }
+                catch
+                {
+                    cfg = null;
+                }
+            }
+
+            int frameCount = (cfg != null && cfg.frameCount > 0)
+                ? cfg.frameCount
+                : (tex.height > 0 ? Mathf.Max(1, tex.width / tex.height) : 1);
+            float frameDuration = (cfg != null && cfg.frameDuration > 0.01f)
+                ? cfg.frameDuration
+                : 0.6f;
+            bool pointFilter = cfg != null ? cfg.pointFilter : (tex.height <= 128);
+
+            tex.wrapMode = TextureWrapMode.Clamp;
+            if (pointFilter)
+            {
+                tex.filterMode = FilterMode.Point;
+            }
+
+            var frames = new Sprite[frameCount];
+            float fw = (float)tex.width / frameCount;
+            for (int i = 0; i < frameCount; i++)
+            {
+                frames[i] = Sprite.Create(
+                    tex,
+                    new Rect(i * fw, 0f, fw, tex.height),
+                    new Vector2(0.5f, 0.5f),
+                    100f
+                );
+            }
+
+            return new AnimatedJacketData
+            {
+                Frames = frames,
+                FrameDuration = frameDuration
+            };
         }
     }
 }
