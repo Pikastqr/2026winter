@@ -86,19 +86,19 @@ namespace DoubleMouse
         private readonly CanvasGroup[] _layerGroups = new CanvasGroup[RhythmDifficultyInfo.Count];
         private readonly float[] _layerAlphas = new float[RhythmDifficultyInfo.Count];
 
-        // Stardust: 7 Large + 14 Small
-        private readonly TwinkleStar[] _stardustStars = new TwinkleStar[21];
+        // Stardust: 7 Large + 21 Small (1.5x of previous 14 small)
+        private readonly TwinkleStar[] _stardustStars = new TwinkleStar[28];
 
-        // Comet: 20 Small stars + 5 slow 45deg comets
-        private readonly TwinkleStar[] _cometStars = new TwinkleStar[20];
+        // Comet: 28 Small stars (2.0x of previous 14 small) + 5 slow 45deg comets
+        private readonly TwinkleStar[] _cometStars = new TwinkleStar[28];
         private readonly FallingComet[] _comets = new FallingComet[5];
 
-        // Meteor: 20 Small stars + 4 fast 45deg meteors with smooth clockwise spin
-        private readonly TwinkleStar[] _meteorStars = new TwinkleStar[20];
+        // Meteor: 35 Small stars (2.5x of previous 14 small) + 4 fast 45deg meteors with smooth clockwise spin
+        private readonly TwinkleStar[] _meteorStars = new TwinkleStar[35];
         private readonly FallingMeteor[] _meteors = new FallingMeteor[4];
 
-        // Nova: 20 Small stars + 9 outward projectiles + Giant dual center star + 8 orbiting stars
-        private readonly TwinkleStar[] _novaStars = new TwinkleStar[20];
+        // Nova: 42 Small stars (3.0x of previous 14 small) + 9 outward projectiles + Giant dual center star + 8 orbiting stars
+        private readonly TwinkleStar[] _novaStars = new TwinkleStar[42];
         private readonly RadialProjectile[] _novaProjectiles = new RadialProjectile[9];
         private RectTransform _novaCenterStarA;
         private RectTransform _novaCenterStarB;
