@@ -49,11 +49,8 @@ namespace DoubleMouse
             public Vector2 Pos;
             public float Speed;
             public float HeadSize;
-            public float BaseHeadAngle;
-            public float TwirlTimer;
-            public float TwirlInterval;
-            public float TwirlDuration;
-            public int TwirlSteps;
+            public float HeadAngle;
+            public float HeadSpinRate;
         }
 
         private sealed class RadialProjectile
@@ -68,10 +65,8 @@ namespace DoubleMouse
             public float Radius;
             public float Speed;
             public float HeadSize;
-            public float TwirlTimer;
-            public float TwirlInterval;
-            public float TwirlDuration;
-            public int TwirlSteps;
+            public float HeadAngle;
+            public float HeadSpinRate;
         }
 
         private sealed class OrbitStar
@@ -83,6 +78,7 @@ namespace DoubleMouse
         }
 
         private readonly Sprite _starSprite;
+        private readonly Sprite _fatStarSprite;
         private readonly Sprite _cometTailSprite;
         private readonly Sprite _kiteTailSprite;
         private readonly Sprite _thinDiamondSprite;
@@ -98,13 +94,13 @@ namespace DoubleMouse
         private readonly TwinkleStar[] _cometStars = new TwinkleStar[10];
         private readonly FallingComet[] _comets = new FallingComet[5];
 
-        // Meteor: 9 Large stars + 4 fast 45deg meteors with periodic twirl
+        // Meteor: 9 Large stars + 4 fast 45deg meteors with smooth clockwise spin
         private readonly TwinkleStar[] _meteorStars = new TwinkleStar[9];
         private readonly FallingMeteor[] _meteors = new FallingMeteor[4];
 
-        // Nova: 10 Small stars + 6 outward projectiles + Giant dual center star + 8 orbiting stars
+        // Nova: 10 Small stars + 9 outward projectiles + Giant dual center star + 8 orbiting stars
         private readonly TwinkleStar[] _novaStars = new TwinkleStar[10];
-        private readonly RadialProjectile[] _novaProjectiles = new RadialProjectile[6];
+        private readonly RadialProjectile[] _novaProjectiles = new RadialProjectile[9];
         private RectTransform _novaCenterStarA;
         private RectTransform _novaCenterStarB;
         private float _novaCenterPulseTime;
@@ -116,6 +112,7 @@ namespace DoubleMouse
         public SelectBackgroundController(RectTransform parentLayer)
         {
             _starSprite = ProceduralSprites.CreateFourPointStarSprite(256, 0.25f);
+            _fatStarSprite = ProceduralSprites.CreateFourPointStarSprite(512, 0.40f);
             _cometTailSprite = ProceduralSprites.CreateCometTailSprite(256, 32);
             _kiteTailSprite = ProceduralSprites.CreateKiteTailSprite(256, 64);
             _thinDiamondSprite = ProceduralSprites.CreateThinDiamondSprite(128, 32);
@@ -264,7 +261,7 @@ namespace DoubleMouse
             {
                 float headSize = Random.Range(195f, 235f);
                 float tailLen = Random.Range(340f, 440f);
-                var m = CreateFallingMeteor(root, $"FallingMeteor_{i}", headSize, tailLen, MeteorMotifColor, 1.05f + i * 0.14f);
+                var m = CreateFallingMeteor(root, $"FallingMeteor_{i}", headSize, tailLen, MeteorMotifColor);
                 ResetFallingMeteor(m, true, i, _meteors.Length);
                 _meteors[i] = m;
             }
@@ -291,29 +288,29 @@ namespace DoubleMouse
 
             for (int i = 0; i < _novaProjectiles.Length; i++)
             {
-                bool isMeteor = i >= 3;
+                bool isMeteor = (i % 2 == 1);
                 var p = CreateRadialProjectile(projLayer, $"NovaProj_{i}", isMeteor);
                 ResetRadialProjectile(p, true, i, _novaProjectiles.Length);
                 _novaProjectiles[i] = p;
             }
 
-            // Central Giant Dual Overlapping 4-Point Star
-            var centerStarGoA = CreateImage("NovaCenterStarA", root, _starSprite, NovaCenterStarColor);
+            // Central Giant Dual Overlapping 4-Point Star (thicker arms)
+            var centerStarGoA = CreateImage("NovaCenterStarA", root, _fatStarSprite, NovaCenterStarColor);
             _novaCenterStarA = centerStarGoA.rectTransform;
             _novaCenterStarA.anchoredPosition = new Vector2(0f, NovaCenterY);
             _novaCenterStarA.sizeDelta = new Vector2(640f, 640f);
 
-            var centerStarGoB = CreateImage("NovaCenterStarB", root, _starSprite, NovaCenterStarColor);
+            var centerStarGoB = CreateImage("NovaCenterStarB", root, _fatStarSprite, NovaCenterStarColor);
             _novaCenterStarB = centerStarGoB.rectTransform;
             _novaCenterStarB.anchoredPosition = new Vector2(0f, NovaCenterY);
             _novaCenterStarB.sizeDelta = new Vector2(640f, 640f);
             _novaCenterStarB.localRotation = Quaternion.Euler(0f, 0f, 45f);
 
-            // 8 Orbiting Medium Stars around center
+            // 8 Orbiting Stars around center (half size)
             for (int i = 0; i < _novaOrbitStars.Length; i++)
             {
                 var img = CreateImage($"NovaOrbitStar_{i}", root, _starSprite, NovaMotifColor);
-                img.rectTransform.sizeDelta = new Vector2(112f, 112f);
+                img.rectTransform.sizeDelta = new Vector2(56f, 56f);
                 _novaOrbitStars[i] = new OrbitStar
                 {
                     Rect = img.rectTransform,
@@ -336,7 +333,7 @@ namespace DoubleMouse
                 BaseSize = baseSize,
                 Duration = dur,
                 Elapsed = Mathf.Repeat(initialPhaseNorm, 1f) * dur,
-                SpinSign = (Random.value < 0.5f) ? 1f : -1f,
+                SpinSign = -1f,
                 BaseColor = color
             };
             star.Rect.sizeDelta = new Vector2(baseSize, baseSize);
@@ -355,7 +352,7 @@ namespace DoubleMouse
                 {
                     s.Elapsed -= s.Duration;
                     s.Duration = Random.Range(2.4f, 3.8f);
-                    s.SpinSign = (Random.value < 0.5f) ? 1f : -1f;
+                    s.SpinSign = -1f;
                     s.Rect.anchoredPosition = new Vector2(Random.Range(-880f, 880f), Random.Range(-380f, 460f));
                 }
                 ApplyTwinkleStarVisual(s);
@@ -420,7 +417,7 @@ namespace DoubleMouse
                 HeadImg = headImg,
                 TailImg = tailImg,
                 HeadSize = headSize,
-                HeadSpinRate = (Random.value < 0.5f ? 1f : -1f) * Random.Range(24f, 44f)
+                HeadSpinRate = -Random.Range(24f, 44f)
             };
         }
 
@@ -458,8 +455,7 @@ namespace DoubleMouse
             string name,
             float headSize,
             float tailLen,
-            Color color,
-            float twirlInterval)
+            Color color)
         {
             var root = new GameObject(name).AddComponent<RectTransform>();
             root.transform.SetParent(parent, false);
@@ -480,11 +476,8 @@ namespace DoubleMouse
                 HeadPivot = headPivot,
                 TailRect = tailImg.rectTransform,
                 HeadSize = headSize,
-                BaseHeadAngle = 0f,
-                TwirlInterval = twirlInterval,
-                TwirlDuration = 0.36f,
-                TwirlTimer = Random.Range(0f, twirlInterval),
-                TwirlSteps = 0
+                HeadAngle = Random.Range(0f, 90f),
+                HeadSpinRate = -Random.Range(42f, 62f)
             };
         }
 
@@ -533,21 +526,8 @@ namespace DoubleMouse
                 m.Pos += dir * (m.Speed * dt);
                 m.Root.anchoredPosition = m.Pos;
 
-                m.TwirlTimer += dt;
-                if (m.TwirlTimer >= m.TwirlInterval)
-                {
-                    m.TwirlTimer -= m.TwirlInterval;
-                    m.TwirlSteps++;
-                }
-
-                float twirlAngle = 0f;
-                if (m.TwirlTimer < m.TwirlDuration)
-                {
-                    float u = Mathf.Clamp01(m.TwirlTimer / m.TwirlDuration);
-                    float ease = u < 0.5f ? 4f * u * u * u : 1f - Mathf.Pow(-2f * u + 2f, 3f) * 0.5f;
-                    twirlAngle = -90f * ease;
-                }
-                m.HeadPivot.localRotation = Quaternion.Euler(0f, 0f, m.BaseHeadAngle - 90f * m.TwirlSteps + twirlAngle);
+                m.HeadAngle = (m.HeadAngle + m.HeadSpinRate * dt) % 360f;
+                m.HeadPivot.localRotation = Quaternion.Euler(0f, 0f, m.HeadAngle);
 
                 if (m.Pos.y < -880f || m.Pos.x < -1320f)
                 {
@@ -605,10 +585,8 @@ namespace DoubleMouse
                 TailRect = tailRect,
                 Group = group,
                 HeadSize = headSize,
-                TwirlInterval = 1.05f,
-                TwirlDuration = 0.36f,
-                TwirlTimer = Random.Range(0f, 1.05f),
-                TwirlSteps = 0
+                HeadAngle = Random.Range(0f, 90f),
+                HeadSpinRate = -Random.Range(42f, 62f)
             };
         }
 
@@ -633,20 +611,8 @@ namespace DoubleMouse
 
                 if (p.IsMeteor)
                 {
-                    p.TwirlTimer += dt;
-                    if (p.TwirlTimer >= p.TwirlInterval)
-                    {
-                        p.TwirlTimer -= p.TwirlInterval;
-                        p.TwirlSteps++;
-                    }
-                    float twirlAngle = 0f;
-                    if (p.TwirlTimer < p.TwirlDuration)
-                    {
-                        float u = Mathf.Clamp01(p.TwirlTimer / p.TwirlDuration);
-                        float ease = u < 0.5f ? 4f * u * u * u : 1f - Mathf.Pow(-2f * u + 2f, 3f) * 0.5f;
-                        twirlAngle = -90f * ease;
-                    }
-                    p.HeadPivot.localRotation = Quaternion.Euler(0f, 0f, -90f * p.TwirlSteps + twirlAngle);
+                    p.HeadAngle = (p.HeadAngle + p.HeadSpinRate * dt) % 360f;
+                    p.HeadPivot.localRotation = Quaternion.Euler(0f, 0f, p.HeadAngle);
                 }
                 else
                 {
