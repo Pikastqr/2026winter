@@ -647,8 +647,8 @@ namespace DoubleMouse
             if (_totalScoreNotes > 0)
             {
                 _perfectMilli = 100000 / _totalScoreNotes;
-                _greatMilli = (_perfectMilli * 4) / 5;
-                _goodMilli = (_perfectMilli * 2) / 5;
+                _greatMilli = (_perfectMilli * 7) / 8;
+                _goodMilli = (_perfectMilli * 9) / 20;
                 _allPerfectRemainderMilli = 100000 - _perfectMilli * _totalScoreNotes;
             }
 
