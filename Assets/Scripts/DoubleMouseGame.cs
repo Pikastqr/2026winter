@@ -236,6 +236,7 @@ namespace DoubleMouse
         private const float JacketEffectLayerBDelay = 0.45f;
 
         private Image _selectBgImage;
+        private SelectBackgroundController _selectBgFx;
         private Button _diffPrevBtn;
         private Button _diffNextBtn;
         private Text _diffNameText;
@@ -1331,6 +1332,12 @@ namespace DoubleMouse
             StretchFull(_selectBgImage.rectTransform);
             _selectBgImage.raycastTarget = false;
 
+            var bgFxGo = new GameObject("SelectBgFxLayer");
+            bgFxGo.transform.SetParent(_songSelectPanel.transform, false);
+            var bgFxRect = bgFxGo.AddComponent<RectTransform>();
+            StretchFull(bgFxRect);
+            _selectBgFx = new SelectBackgroundController(bgFxRect);
+
             // Top-center Difficulty Selector: ◀ [ Difficulty Box ] ▶
             _diffPrevBtn = CreateIconButton(
                 "DiffPrevBtn",
@@ -1790,6 +1797,7 @@ namespace DoubleMouse
                 if (_selectBgImage != null) _selectBgImage.color = _currentSelectBgColor;
                 if (_masterBgImage != null) _masterBgImage.color = _currentSelectBgColor;
             }
+            _selectBgFx?.SetDifficulty(_selectedDifficulty, instantBg);
 
             if (_diffBoxBg != null) _diffBoxBg.color = darkPanel;
             if (_diffNameText != null) _diffNameText.text = RhythmDifficultyInfo.GetDisplayName(_selectedDifficulty);
@@ -1862,6 +1870,7 @@ namespace DoubleMouse
             _currentSelectBgColor = Color.Lerp(_currentSelectBgColor, _targetSelectBgColor, Mathf.Clamp01(Time.deltaTime * 11f));
             if (_selectBgImage != null) _selectBgImage.color = _currentSelectBgColor;
             if (_masterBgImage != null) _masterBgImage.color = _currentSelectBgColor;
+            _selectBgFx?.Tick(Time.deltaTime);
 
             if (_carouselSlideDir != 0)
             {
