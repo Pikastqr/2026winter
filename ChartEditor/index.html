@@ -1729,17 +1729,12 @@
     return unityToCanvas(last.x, last.y);
   }
 
-  // Draws trimmed Long Note tube + large 72px chevrons (identical to Unity UpdateLongSegmentsTrim)
-  function drawTrimmedLongSpan(group, trimTime, alpha, brightnessFactor) {
+  // Collect active trimmed Long Note segments and draw them sorted per-segment (earlier on top, simultaneous -> Yellow on top)
+  function collectTrimmedLongSegments(group, trimTime, alpha, brightnessFactor, outSegs, baseOrder) {
     if (group.length < 2) return;
     const hand = group[0].hand;
-    const baseRgb = hand === 0 ? [0, 240, 255] : [255, 232, 0];
-    const outerCol = `rgb(${Math.round(baseRgb[0] * brightnessFactor)}, ${Math.round(baseRgb[1] * brightnessFactor)}, ${Math.round(baseRgb[2] * brightnessFactor)})`;
-    const chevF = Math.min(1, brightnessFactor * 1.05);
-    const chevCol = `rgba(${Math.round(baseRgb[0] * chevF)}, ${Math.round(baseRgb[1] * chevF)}, ${Math.round(baseRgb[2] * chevF)}, 0.96)`;
-
-    const activeSegs = [];
-    for (let i = 0; i < group.length - 1; i++) {
+    const segCount = group.length - 1;
+    for (let i = 0; i < segCount; i++) {
       const nA = group[i];
       const nB = group[i + 1];
       if (trimTime !== null && trimTime >= nB.time - 0.0005) continue; // Already traversed -> disappears!
@@ -1755,55 +1750,109 @@
           cy: pA.cy + (pB.cy - pA.cy) * frac
         };
       }
-      activeSegs.push({ pA, pB, startPt, frac });
+
+      const hasNextActive = (i + 1 < segCount)
+        && (trimTime === null || trimTime < group[i + 2].time - 0.0005);
+      const nextPt = hasNextActive ? unityToCanvas(group[i + 2].x, group[i + 2].y) : null;
+      const nextLen = nextPt ? Math.hypot(nextPt.cx - pB.cx, nextPt.cy - pB.cy) : 0;
+
+      outSegs.push({
+        pA, pB, startPt, frac,
+        timeA: nA.time,
+        timeB: nB.time,
+        hand,
+        alpha,
+        brightnessFactor,
+        segIndex: i,
+        nextPt,
+        nextLen,
+        hasNextActive,
+        tieId: (baseOrder || 0) * 1000 + i
+      });
     }
+  }
 
-    if (activeSegs.length === 0) return;
+  function compareLayerItemsBottomToTop(a, b) {
+    if (a.timeA > b.timeA + 0.005) return -1;
+    if (b.timeA > a.timeA + 0.005) return 1;
+    if (a.hand !== b.hand) return a.hand - b.hand;
+    if (a.timeB > b.timeB + 0.005) return -1;
+    if (b.timeB > a.timeB + 0.005) return 1;
+    return a.tieId - b.tieId;
+  }
 
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
+  function drawSortedLongSegments(segs) {
+    if (segs.length === 0) return;
+    segs.sort(compareLayerItemsBottomToTop);
 
-    // Layer 1: Outer colored capsule segments (119px)
-    ctx.strokeStyle = outerCol;
-    ctx.lineWidth = LONG_OUTER_W;
-    for (const seg of activeSegs) {
+    for (const seg of segs) {
+      const baseRgb = seg.hand === 0 ? [0, 240, 255] : [255, 232, 0];
+      const bf = seg.brightnessFactor;
+      const outerCol = `rgb(${Math.round(baseRgb[0] * bf)}, ${Math.round(baseRgb[1] * bf)}, ${Math.round(baseRgb[2] * bf)})`;
+      const chevF = Math.min(1, bf * 1.05);
+      const chevCol = `rgba(${Math.round(baseRgb[0] * chevF)}, ${Math.round(baseRgb[1] * chevF)}, ${Math.round(baseRgb[2] * chevF)}, 0.96)`;
+
+      ctx.save();
+      ctx.globalAlpha = seg.alpha;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      // 1. Outer colored capsule segment (119px)
+      ctx.strokeStyle = outerCol;
+      ctx.lineWidth = LONG_OUTER_W;
       ctx.beginPath();
       ctx.moveTo(seg.startPt.cx, seg.startPt.cy);
       ctx.lineTo(seg.pB.cx, seg.pB.cy);
       ctx.stroke();
-    }
 
-    // Layer 2: Inner black cutout (84px)
-    ctx.strokeStyle = "#000000";
-    ctx.lineWidth = LONG_INNER_W;
-    for (const seg of activeSegs) {
+      // 2. Inner black cutout (84px)
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = LONG_INNER_W;
       ctx.beginPath();
       ctx.moveTo(seg.startPt.cx, seg.startPt.cy);
       ctx.lineTo(seg.pB.cx, seg.pB.cy);
       ctx.stroke();
-    }
 
-    // Layer 3: Large 72x72 directional chevrons (fixed positions, disappearing as traversed)
-    ctx.fillStyle = chevCol;
-    for (const seg of activeSegs) {
+      // 3. JointBridge black cutout so connected bends remain seamless hollow tubes
+      if (seg.hasNextActive && seg.nextLen > 0.5) {
+        const angNext = Math.atan2(seg.nextPt.cy - seg.pB.cy, seg.nextPt.cx - seg.pB.cx);
+        ctx.save();
+        ctx.translate(seg.pB.cx, seg.pB.cy);
+        ctx.rotate(angNext);
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, -LONG_INNER_W * 0.5, Math.min(seg.nextLen, LONG_OUTER_W * 0.5), LONG_INNER_W);
+        ctx.restore();
+      }
+
+      // 4. Directional 72x72 chevrons (padded after bend so JointBridge does not clip first chevron)
       const dx = seg.pB.cx - seg.pA.cx;
       const dy = seg.pB.cy - seg.pA.cy;
       const fullLen = Math.hypot(dx, dy);
-      if (fullLen < 34) continue;
-      const ang = Math.atan2(dy, dx);
-      const count = Math.max(1, Math.floor(fullLen / CHEVRON_SPACING));
-      for (let c = 1; c <= count; c++) {
-        const t = c / (count + 1);
-        if (t <= seg.frac + 0.02) continue; // Already passed -> disappears!
-        const cx = seg.pA.cx + dx * t;
-        const cy = seg.pA.cy + dy * t;
-        drawLargeChevron(cx, cy, ang, CHEVRON_SIZE);
+      if (fullLen >= 34) {
+        ctx.fillStyle = chevCol;
+        const ang = Math.atan2(dy, dx);
+        if (seg.segIndex > 0 && fullLen > 74) {
+          const startPad = 40;
+          const usableLen = fullLen - startPad;
+          const count = Math.max(1, Math.floor(usableLen / CHEVRON_SPACING));
+          for (let c = 1; c <= count; c++) {
+            const dist = startPad + usableLen * (c / (count + 1));
+            const t = dist / fullLen;
+            if (t <= seg.frac + 0.02) continue;
+            drawLargeChevron(seg.pA.cx + dx * t, seg.pA.cy + dy * t, ang, CHEVRON_SIZE);
+          }
+        } else {
+          const count = Math.max(1, Math.floor(fullLen / CHEVRON_SPACING));
+          for (let c = 1; c <= count; c++) {
+            const t = c / (count + 1);
+            if (t <= seg.frac + 0.02) continue;
+            drawLargeChevron(seg.pA.cx + dx * t, seg.pA.cy + dy * t, ang, CHEVRON_SIZE);
+          }
+        }
       }
-    }
 
-    ctx.restore();
+      ctx.restore();
+    }
   }
 
   function drawLargeChevron(cx, cy, angleRad, size) {
@@ -1940,9 +1989,13 @@
     const curSec = beatToSec(currentBeat);
     const longGroups = collectLongGroups();
     const activeLongInterpolated = [];
+    const onionSegs = [];
+    const activeSegs = [];
+    let spanIdx = 0;
 
-    // Draw Long Note tubes (trimmed dynamically at currentBeat during active span, or dimmed in onion window!)
+    // Draw Long Note tubes per segment (trimmed dynamically at currentBeat during active span, or dimmed in onion window!)
     for (const grp of longGroups.values()) {
+      const idx = spanIdx++;
       const minB = grp[0].beat;
       const maxB = grp[grp.length - 1].beat;
       const pastVisible = (currentBeat > maxB + 1e-4 && currentBeat <= maxB + onionBeats + 1e-4);
@@ -1954,21 +2007,29 @@
       if (isCurrentSpan) {
         // Trim already-passed segments up to currentBeat so charter sees exact remaining path!
         const trimT = (currentBeat > minB + 1e-4 && currentBeat < maxB - 1e-4) ? curSec : null;
-        drawTrimmedLongSpan(grp, trimT, 0.94, 0.85);
+        collectTrimmedLongSegments(grp, trimT, 0.94, 0.85, activeSegs, idx);
         if (grp.length >= 2) {
           const pt = sampleLongGroupByBeat(grp, currentBeat);
           activeLongInterpolated.push({ hand: grp[0].hand, cx: pt.cx, cy: pt.cy });
-          // Show white TrackOrb position at currentBeat
-          ctx.save();
-          ctx.fillStyle = "#FFFFFF";
-          ctx.beginPath();
-          ctx.arc(pt.cx, pt.cy, TRACK_ORB_SIZE * 0.46, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
         }
       } else {
-        drawTrimmedLongSpan(grp, null, 0.22, 0.72);
+        collectTrimmedLongSegments(grp, null, 0.22, 0.72, onionSegs, idx);
       }
+    }
+
+    drawSortedLongSegments(onionSegs);
+    drawSortedLongSegments(activeSegs);
+
+    // Show white TrackOrb positions on top of active long segments
+    if (activeLongInterpolated.length > 0) {
+      ctx.save();
+      ctx.fillStyle = "#FFFFFF";
+      for (const al of activeLongInterpolated) {
+        ctx.beginPath();
+        ctx.arc(al.cx, al.cy, TRACK_ORB_SIZE * 0.46, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     // Simultaneous white guide lines at currentBeat
@@ -2058,8 +2119,9 @@
       }
     }
 
-    // Current beat notes (100% opacity) + selection highlight ring
-    for (const n of curNotes) {
+    // Current beat notes (100% opacity, Yellow prioritized on top) + selection highlight ring
+    const sortedCurNotes = [...curNotes].sort((a, b) => a.hand - b.hand || (a.order || 0) - (b.order || 0));
+    for (const n of sortedCurNotes) {
       const p = gridToCanvas(n.gx, n.gy);
       drawUnityNoteHead(n, p.cx, p.cy, 1.0, true);
       if (selectedNotes.has(n)) {
@@ -2103,18 +2165,22 @@
     const approach = effectivePreviewApproach();
     const longGroups = collectLongGroups();
 
-    // 1. Active Long Note Spans (spawned as soon as first node enters approach window; trimmed dynamically; removed at EndTime!)
+    // 1. Active Long Note Spans (per-segment sorted: earlier segment on top, simultaneous -> Yellow on top)
     const activeSpans = [];
+    const previewSegs = [];
+    let spanIdx = 0;
     for (const grp of longGroups.values()) {
+      const idx = spanIdx++;
       if (grp.length < 2) continue;
       const startT = grp[0].time;
       const endT = grp[grp.length - 1].time;
       if (tNow >= startT - approach && tNow < endT) {
         const holdingNow = tNow >= startT - 0.02 && tNow <= endT;
-        drawTrimmedLongSpan(grp, tNow, 1.0, holdingNow ? 1.0 : 0.76);
+        collectTrimmedLongSegments(grp, tNow, 1.0, holdingNow ? 1.0 : 0.76, previewSegs, idx);
         activeSpans.push({ grp, hand: grp[0].hand, startT, endT });
       }
     }
+    drawSortedLongSegments(previewSegs);
 
     // Collect currently visible unjudged notes (tNow in [n.time - approach, n.time])
     const liveNotes = [];
@@ -2155,23 +2221,45 @@
     }
     ctx.restore();
 
-    // 3. Notes Layer: Note heads + shrinking Approach Rings (2.35x -> 1.0x, alpha 0.25 -> 0.95)
+    // 3. Notes Layer: Note heads + shrinking Approach Rings (earlier on top, simultaneous -> Yellow on top)
+    const previewHeadItems = [];
     for (const sp of activeSpans) {
       const last = sp.grp[sp.grp.length - 1];
       if (last.type === 5 && tNow < last.time - approach) {
-        const pEnd = unityToCanvas(last.x, last.y);
-        drawUnityNoteHead(last, pEnd.cx, pEnd.cy, 1.0, false);
+        previewHeadItems.push({
+          n: last,
+          hasApproach: false,
+          timeA: last.time,
+          hand: last.hand,
+          timeB: last.endTime || last.time,
+          tieId: 100000 + (sp.grp[0].longId || 0)
+        });
       }
     }
-    for (const n of liveNotes) {
+    for (let i = 0; i < liveNotes.length; i++) {
+      const n = liveNotes[i];
+      previewHeadItems.push({
+        n,
+        hasApproach: true,
+        timeA: n.time,
+        hand: n.hand,
+        timeB: n.endTime || n.time,
+        tieId: i
+      });
+    }
+    previewHeadItems.sort(compareLayerItemsBottomToTop);
+
+    for (const item of previewHeadItems) {
+      const n = item.n;
       const p = unityToCanvas(n.x, n.y);
-      // In real gameplay, LongMid looks identical to Tap (124px thick ring + approach ring, no diamond)
       drawUnityNoteHead(n, p.cx, p.cy, 1.0, false);
-      const remain = n.time - tNow;
-      const frac = Math.max(0, Math.min(1, 1 - remain / approach));
-      const scale = 2.35 + (1.0 - 2.35) * frac;
-      const alpha = 0.25 + (0.95 - 0.25) * frac;
-      drawApproachRing(p.cx, p.cy, n.hand, scale, alpha, n.type === 1 || n.type === 5);
+      if (item.hasApproach) {
+        const remain = n.time - tNow;
+        const frac = Math.max(0, Math.min(1, 1 - remain / approach));
+        const scale = 2.35 + (1.0 - 2.35) * frac;
+        const alpha = 0.25 + (0.95 - 0.25) * frac;
+        drawApproachRing(p.cx, p.cy, n.hand, scale, alpha, n.type === 1 || n.type === 5);
+      }
     }
 
     // 4. Effects Layer: White TrackOrbs (60x60), Hit Bursts, Floating Judge Labels

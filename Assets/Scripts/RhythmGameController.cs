@@ -15,12 +15,15 @@ namespace DoubleMouse
 
         private sealed class LongSegmentVisual
         {
+            public GameObject SegRoot;
+            public int Hand;
             public Vector2 PosA;
             public Vector2 PosB;
             public float TimeA;
             public float TimeB;
             public Image OuterImg;
             public Image InnerImg;
+            public Image JointBridgeImg;
             public readonly List<LongChevronItem> Chevrons = new List<LongChevronItem>(8);
         }
 
@@ -43,10 +46,6 @@ namespace DoubleMouse
             public Image HeadImage;
 
             // Legacy Long visual (longId <= 0)
-            public GameObject LongRootObj;
-            public GameObject LongOuterObj;
-            public GameObject LongInnerObj;
-            public GameObject LongChevronsObj;
             public readonly List<LongSegmentVisual> Segments = new List<LongSegmentVisual>(4);
             public readonly List<LongMidMarker> MidMarkers = new List<LongMidMarker>(4);
             public RectTransform TrackOrbRect;
@@ -67,10 +66,6 @@ namespace DoubleMouse
             public float EndTime;
             public bool StartJudged;
             public readonly List<RhythmNoteData> Nodes = new List<RhythmNoteData>(8);
-            public GameObject RootObj;
-            public GameObject OuterObj;
-            public GameObject InnerObj;
-            public GameObject ChevronsObj;
             public readonly List<LongSegmentVisual> Segments = new List<LongSegmentVisual>(8);
             public RectTransform TrackOrbRect;
             public Image TrackOrbImage;
@@ -1250,17 +1245,14 @@ namespace DoubleMouse
                 var seg = segments[i];
                 if (currentTime >= seg.TimeB - 0.0005f)
                 {
-                    if (seg.OuterImg.gameObject.activeSelf) seg.OuterImg.gameObject.SetActive(false);
-                    if (seg.InnerImg.gameObject.activeSelf) seg.InnerImg.gameObject.SetActive(false);
-                    for (int c = 0; c < seg.Chevrons.Count; c++)
-                    {
-                        if (seg.Chevrons[c].Image.gameObject.activeSelf) seg.Chevrons[c].Image.gameObject.SetActive(false);
-                    }
+                    if (seg.SegRoot != null && seg.SegRoot.activeSelf) seg.SegRoot.SetActive(false);
                 }
                 else if (currentTime <= seg.TimeA)
                 {
+                    if (seg.SegRoot != null && !seg.SegRoot.activeSelf) seg.SegRoot.SetActive(true);
                     if (!seg.OuterImg.gameObject.activeSelf) seg.OuterImg.gameObject.SetActive(true);
                     if (!seg.InnerImg.gameObject.activeSelf) seg.InnerImg.gameObject.SetActive(true);
+                    if (seg.JointBridgeImg != null && !seg.JointBridgeImg.gameObject.activeSelf) seg.JointBridgeImg.gameObject.SetActive(true);
                     UpdateCapsuleTransform(seg.OuterImg.rectTransform, seg.PosA, seg.PosB, LongOuterWidth);
                     UpdateCapsuleTransform(seg.InnerImg.rectTransform, seg.PosA, seg.PosB, LongInnerWidth);
                     for (int c = 0; c < seg.Chevrons.Count; c++)
@@ -1272,8 +1264,10 @@ namespace DoubleMouse
                 {
                     float frac = Mathf.Clamp01((currentTime - seg.TimeA) / Mathf.Max(0.001f, seg.TimeB - seg.TimeA));
                     Vector2 curStart = Vector2.Lerp(seg.PosA, seg.PosB, frac);
+                    if (seg.SegRoot != null && !seg.SegRoot.activeSelf) seg.SegRoot.SetActive(true);
                     if (!seg.OuterImg.gameObject.activeSelf) seg.OuterImg.gameObject.SetActive(true);
                     if (!seg.InnerImg.gameObject.activeSelf) seg.InnerImg.gameObject.SetActive(true);
+                    if (seg.JointBridgeImg != null && !seg.JointBridgeImg.gameObject.activeSelf) seg.JointBridgeImg.gameObject.SetActive(true);
                     UpdateCapsuleTransform(seg.OuterImg.rectTransform, curStart, seg.PosB, LongOuterWidth);
                     UpdateCapsuleTransform(seg.InnerImg.rectTransform, curStart, seg.PosB, LongInnerWidth);
 
@@ -1466,29 +1460,37 @@ namespace DoubleMouse
             for (int i = 0; i < _liveLongSpans.Count; i++)
             {
                 var span = _liveLongSpans[i];
-                if (span.RootObj == null) continue;
-                _layerSortTmp.Add(new LayerSortItem
+                for (int s = 0; s < span.Segments.Count; s++)
                 {
-                    Transform = span.RootObj.transform,
-                    SortTime = span.StartTime,
-                    Hand = span.Hand,
-                    EndTime = span.EndTime,
-                    TieId = span.LongId
-                });
+                    var seg = span.Segments[s];
+                    if (seg.SegRoot == null) continue;
+                    _layerSortTmp.Add(new LayerSortItem
+                    {
+                        Transform = seg.SegRoot.transform,
+                        SortTime = seg.TimeA,
+                        Hand = seg.Hand,
+                        EndTime = seg.TimeB,
+                        TieId = span.LongId * 1000 + s
+                    });
+                }
             }
 
             for (int i = 0; i < _liveNotes.Count; i++)
             {
                 var ln = _liveNotes[i];
-                if (ln.LongRootObj == null) continue;
-                _layerSortTmp.Add(new LayerSortItem
+                for (int s = 0; s < ln.Segments.Count; s++)
                 {
-                    Transform = ln.LongRootObj.transform,
-                    SortTime = ln.Data.time,
-                    Hand = ln.Data.hand,
-                    EndTime = ln.Data.endTime,
-                    TieId = -1 - i
-                });
+                    var seg = ln.Segments[s];
+                    if (seg.SegRoot == null) continue;
+                    _layerSortTmp.Add(new LayerSortItem
+                    {
+                        Transform = seg.SegRoot.transform,
+                        SortTime = seg.TimeA,
+                        Hand = seg.Hand,
+                        EndTime = seg.TimeB,
+                        TieId = (-1 - i) * 1000 - s
+                    });
+                }
             }
 
             _layerSortTmp.Sort(CompareLayerSortItem);
@@ -1582,33 +1584,23 @@ namespace DoubleMouse
             span.EndTime = span.Nodes[span.Nodes.Count - 1].time;
             if (_songTime >= span.EndTime) return;
 
-            span.RootObj = new GameObject($"LongSpan_{longId}");
-            span.RootObj.transform.SetParent(_longsLayer, false);
-            StretchFull(span.RootObj.AddComponent<RectTransform>());
-
-            span.OuterObj = new GameObject($"LongSpanOuter_{longId}");
-            span.OuterObj.transform.SetParent(span.RootObj.transform, false);
-            StretchFull(span.OuterObj.AddComponent<RectTransform>());
-
-            span.InnerObj = new GameObject($"LongSpanInner_{longId}");
-            span.InnerObj.transform.SetParent(span.RootObj.transform, false);
-            StretchFull(span.InnerObj.AddComponent<RectTransform>());
-
-            span.ChevronsObj = new GameObject($"LongSpanChevrons_{longId}");
-            span.ChevronsObj.transform.SetParent(span.RootObj.transform, false);
-            StretchFull(span.ChevronsObj.AddComponent<RectTransform>());
-
             Color mutedCol = new Color(noteColor.r * 0.76f, noteColor.g * 0.76f, noteColor.b * 0.76f, 1f);
             Color chevronCol = new Color(noteColor.r * 0.82f, noteColor.g * 0.82f, noteColor.b * 0.82f, 0.96f);
 
-            for (int i = 0; i < span.Nodes.Count - 1; i++)
+            int segCount = span.Nodes.Count - 1;
+            for (int i = 0; i < segCount; i++)
             {
                 Vector2 a = new Vector2(span.Nodes[i].x, span.Nodes[i].y);
                 Vector2 b = new Vector2(span.Nodes[i + 1].x, span.Nodes[i + 1].y);
+                bool hasNext = i < segCount - 1;
+                Vector2 nextPosB = hasNext ? new Vector2(span.Nodes[i + 2].x, span.Nodes[i + 2].y) : b;
                 var seg = CreateSegmentVisual(
-                    span.OuterObj.transform,
-                    span.InnerObj.transform,
-                    span.ChevronsObj.transform,
+                    _longsLayer,
+                    $"LongSpanSeg_{longId}_{i}",
+                    hand,
+                    i,
+                    hasNext,
+                    nextPosB,
                     a, b,
                     span.Nodes[i].time,
                     span.Nodes[i + 1].time,
@@ -1640,9 +1632,12 @@ namespace DoubleMouse
         }
 
         private LongSegmentVisual CreateSegmentVisual(
-            Transform outerParent,
-            Transform innerParent,
-            Transform chevronParent,
+            Transform layerParent,
+            string segName,
+            int hand,
+            int segIndex,
+            bool hasNext,
+            Vector2 nextPosB,
             Vector2 a,
             Vector2 b,
             float timeA,
@@ -1650,14 +1645,41 @@ namespace DoubleMouse
             Color outerCol,
             Color chevronCol)
         {
+            var segRoot = new GameObject(segName);
+            segRoot.transform.SetParent(layerParent, false);
+            StretchFull(segRoot.AddComponent<RectTransform>());
+
+            var outerImg = CreateCapsuleImage(segRoot.transform, a, b, LongOuterWidth, outerCol);
+            var innerImg = CreateCapsuleImage(segRoot.transform, a, b, LongInnerWidth, PlayfieldBlack);
+
+            Image jointBridgeImg = null;
+            if (hasNext)
+            {
+                Vector2 nextDelta = nextPosB - b;
+                float nextLen = nextDelta.magnitude;
+                if (nextLen > 0.5f)
+                {
+                    jointBridgeImg = CreateImage("JointBridge", segRoot.transform, null, PlayfieldBlack);
+                    jointBridgeImg.raycastTarget = false;
+                    var jRect = jointBridgeImg.rectTransform;
+                    jRect.pivot = new Vector2(0f, 0.5f);
+                    jRect.anchoredPosition = b;
+                    jRect.sizeDelta = new Vector2(Mathf.Min(nextLen, LongOuterWidth * 0.5f), LongInnerWidth);
+                    jRect.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(nextDelta.y, nextDelta.x) * Mathf.Rad2Deg);
+                }
+            }
+
             var seg = new LongSegmentVisual
             {
+                SegRoot = segRoot,
+                Hand = hand,
                 PosA = a,
                 PosB = b,
                 TimeA = timeA,
                 TimeB = timeB,
-                OuterImg = CreateCapsuleImage(outerParent, a, b, LongOuterWidth, outerCol),
-                InnerImg = CreateCapsuleImage(innerParent, a, b, LongInnerWidth, PlayfieldBlack)
+                OuterImg = outerImg,
+                InnerImg = innerImg,
+                JointBridgeImg = jointBridgeImg
             };
 
             Vector2 delta = b - a;
@@ -1665,17 +1687,38 @@ namespace DoubleMouse
             if (len >= 34f)
             {
                 float angle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
-                int count = Mathf.Max(1, Mathf.FloorToInt(len / ChevronSpacing));
-                for (int i = 1; i <= count; i++)
+                if (segIndex > 0 && len > 74f)
                 {
-                    float t = i / (float)(count + 1);
-                    Vector2 pos = Vector2.Lerp(a, b, t);
-                    var tri = CreateImage("Chevron", chevronParent, _triangleSprite, chevronCol);
-                    tri.raycastTarget = false;
-                    tri.rectTransform.anchoredPosition = pos;
-                    tri.rectTransform.sizeDelta = new Vector2(ChevronSize, ChevronSize);
-                    tri.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angle);
-                    seg.Chevrons.Add(new LongChevronItem { Image = tri, T = t });
+                    float startPad = 40f;
+                    float usableLen = len - startPad;
+                    int count = Mathf.Max(1, Mathf.FloorToInt(usableLen / ChevronSpacing));
+                    for (int i = 1; i <= count; i++)
+                    {
+                        float dist = startPad + usableLen * (i / (float)(count + 1));
+                        float t = dist / len;
+                        Vector2 pos = Vector2.Lerp(a, b, t);
+                        var tri = CreateImage("Chevron", segRoot.transform, _triangleSprite, chevronCol);
+                        tri.raycastTarget = false;
+                        tri.rectTransform.anchoredPosition = pos;
+                        tri.rectTransform.sizeDelta = new Vector2(ChevronSize, ChevronSize);
+                        tri.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angle);
+                        seg.Chevrons.Add(new LongChevronItem { Image = tri, T = t });
+                    }
+                }
+                else
+                {
+                    int count = Mathf.Max(1, Mathf.FloorToInt(len / ChevronSpacing));
+                    for (int i = 1; i <= count; i++)
+                    {
+                        float t = i / (float)(count + 1);
+                        Vector2 pos = Vector2.Lerp(a, b, t);
+                        var tri = CreateImage("Chevron", segRoot.transform, _triangleSprite, chevronCol);
+                        tri.raycastTarget = false;
+                        tri.rectTransform.anchoredPosition = pos;
+                        tri.rectTransform.sizeDelta = new Vector2(ChevronSize, ChevronSize);
+                        tri.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angle);
+                        seg.Chevrons.Add(new LongChevronItem { Image = tri, T = t });
+                    }
                 }
             }
 
@@ -1726,26 +1769,6 @@ namespace DoubleMouse
             GetLongPoints(n, _tmpPathPoints);
             Vector2 p0 = _tmpPathPoints[0];
 
-            var longRoot = new GameObject("LongNoteBody");
-            longRoot.transform.SetParent(_longsLayer, false);
-            StretchFull(longRoot.AddComponent<RectTransform>());
-            ln.LongRootObj = longRoot;
-
-            var outerObj = new GameObject("LongOuter");
-            outerObj.transform.SetParent(longRoot.transform, false);
-            StretchFull(outerObj.AddComponent<RectTransform>());
-            ln.LongOuterObj = outerObj;
-
-            var innerObj = new GameObject("LongInner");
-            innerObj.transform.SetParent(longRoot.transform, false);
-            StretchFull(innerObj.AddComponent<RectTransform>());
-            ln.LongInnerObj = innerObj;
-
-            var chevObj = new GameObject("LongChevrons");
-            chevObj.transform.SetParent(longRoot.transform, false);
-            StretchFull(chevObj.AddComponent<RectTransform>());
-            ln.LongChevronsObj = chevObj;
-
             Color mutedCol = new Color(noteColor.r * 0.76f, noteColor.g * 0.76f, noteColor.b * 0.76f, 1f);
             Color chevronCol = new Color(noteColor.r * 0.82f, noteColor.g * 0.82f, noteColor.b * 0.82f, 0.96f);
 
@@ -1756,18 +1779,21 @@ namespace DoubleMouse
             }
 
             float accumLen = 0f;
-            for (int s = 0; s < _tmpPathPoints.Count - 1; s++)
+            int segCount = _tmpPathPoints.Count - 1;
+            for (int s = 0; s < segCount; s++)
             {
                 Vector2 a = _tmpPathPoints[s];
                 Vector2 b = _tmpPathPoints[s + 1];
                 float segLen = (b - a).magnitude;
-                float fracA = totalLen > 0.01f ? Mathf.Clamp01(accumLen / totalLen) : (s / (float)(_tmpPathPoints.Count - 1));
+                float fracA = totalLen > 0.01f ? Mathf.Clamp01(accumLen / totalLen) : (s / (float)segCount);
                 accumLen += segLen;
-                float fracB = totalLen > 0.01f ? Mathf.Clamp01(accumLen / totalLen) : ((s + 1) / (float)(_tmpPathPoints.Count - 1));
+                float fracB = totalLen > 0.01f ? Mathf.Clamp01(accumLen / totalLen) : ((s + 1) / (float)segCount);
                 float tA = Mathf.Lerp(n.time, n.endTime, fracA);
                 float tB = Mathf.Lerp(n.time, n.endTime, fracB);
+                bool hasNext = s < segCount - 1;
+                Vector2 nextPosB = hasNext ? _tmpPathPoints[s + 2] : b;
 
-                ln.Segments.Add(CreateSegmentVisual(outerObj.transform, innerObj.transform, chevObj.transform, a, b, tA, tB, mutedCol, chevronCol));
+                ln.Segments.Add(CreateSegmentVisual(_longsLayer, $"LegacyLongSeg_{s}", n.hand, s, hasNext, nextPosB, a, b, tA, tB, mutedCol, chevronCol));
             }
 
             var root = new GameObject("LongHead");
@@ -2526,23 +2552,17 @@ namespace DoubleMouse
         private static void DestroyLiveNote(LiveNote ln)
         {
             if (ln.Root != null) UnityEngine.Object.Destroy(ln.Root);
-            if (ln.LongRootObj != null) UnityEngine.Object.Destroy(ln.LongRootObj);
-            else
+            for (int i = 0; i < ln.Segments.Count; i++)
             {
-                if (ln.LongOuterObj != null) UnityEngine.Object.Destroy(ln.LongOuterObj);
-                if (ln.LongInnerObj != null) UnityEngine.Object.Destroy(ln.LongInnerObj);
-                if (ln.LongChevronsObj != null) UnityEngine.Object.Destroy(ln.LongChevronsObj);
+                if (ln.Segments[i].SegRoot != null) UnityEngine.Object.Destroy(ln.Segments[i].SegRoot);
             }
         }
 
         private static void DestroyLongSpan(LiveLongSpan span)
         {
-            if (span.RootObj != null) UnityEngine.Object.Destroy(span.RootObj);
-            else
+            for (int i = 0; i < span.Segments.Count; i++)
             {
-                if (span.OuterObj != null) UnityEngine.Object.Destroy(span.OuterObj);
-                if (span.InnerObj != null) UnityEngine.Object.Destroy(span.InnerObj);
-                if (span.ChevronsObj != null) UnityEngine.Object.Destroy(span.ChevronsObj);
+                if (span.Segments[i].SegRoot != null) UnityEngine.Object.Destroy(span.Segments[i].SegRoot);
             }
             if (span.TrackOrbImage != null) UnityEngine.Object.Destroy(span.TrackOrbImage.gameObject);
             if (span.EndCriticalStarImage != null) UnityEngine.Object.Destroy(span.EndCriticalStarImage.gameObject);
