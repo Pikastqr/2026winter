@@ -120,6 +120,10 @@ namespace DoubleMouse
         private bool _virtualPrimaryDown;
         private bool _osRightVirtualPressing;
         private bool _pendingRelockOnRelease;
+        private int _relockRetryFrames;
+        private bool _editorExplicitEscUnlock;
+        private bool _osCursorBlanked;
+        private Texture2D _blankCursorTex;
         private PointerEventData _virtualPointerData;
         private readonly List<RaycastResult> _virtualRaycastResults = new List<RaycastResult>(16);
         private GameObject _virtualHoveredGo;
@@ -436,7 +440,8 @@ namespace DoubleMouse
 
             MultiMouseInput.Initialize();
             SetScreen(ScreenState.Title);
-            ApplyMenuCursorLockForScreen();
+            RequestAutoRelock(15);
+            ApplyMenuCursorLockForScreen(true);
             // Open mouse recognition settings modal immediately on game startup
             OpenModal(ModalType.MouseAssign, false);
         }
@@ -447,9 +452,23 @@ namespace DoubleMouse
             {
                 DeactivateVirtualMenuPointer();
                 _pendingRelockOnRelease = false;
+                _relockRetryFrames = 0;
                 Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
+                RestoreOsCursor();
                 if (_menuCursorImg != null) _menuCursorImg.gameObject.SetActive(false);
+            }
+            else
+            {
+                RequestAutoRelock(12);
+                if (_screen == ScreenState.Playing)
+                {
+                    Cursor.lockState = CursorLockMode.Locked;
+                    ApplyHiddenOsCursor(true);
+                }
+                else
+                {
+                    ApplyMenuCursorLockForScreen(true);
+                }
             }
         }
 
@@ -458,7 +477,12 @@ namespace DoubleMouse
             DeactivateVirtualMenuPointer();
             _pendingRelockOnRelease = false;
             Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            RestoreOsCursor();
+            if (_blankCursorTex != null)
+            {
+                Destroy(_blankCursorTex);
+                _blankCursorTex = null;
+            }
             MultiMouseInput.Shutdown();
         }
 
@@ -467,7 +491,7 @@ namespace DoubleMouse
             DeactivateVirtualMenuPointer();
             _pendingRelockOnRelease = false;
             Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            RestoreOsCursor();
             MultiMouseInput.Shutdown();
         }
 
@@ -562,17 +586,63 @@ namespace DoubleMouse
             UpdateMenuCursor();
         }
 
-        private void ApplyMenuCursorLockForScreen()
+        private void EnsureBlankCursorTexture()
+        {
+            if (_blankCursorTex != null) return;
+            _blankCursorTex = new Texture2D(16, 16, TextureFormat.RGBA32, false);
+            _blankCursorTex.hideFlags = HideFlags.HideAndDontSave;
+            var clear = new Color32[16 * 16];
+            for (int i = 0; i < clear.Length; i++) clear[i] = new Color32(0, 0, 0, 0);
+            _blankCursorTex.SetPixels32(clear);
+            _blankCursorTex.Apply(false, false);
+        }
+
+        private void ApplyHiddenOsCursor(bool forceRefresh)
+        {
+            EnsureBlankCursorTexture();
+            if (!_osCursorBlanked)
+            {
+                Cursor.SetCursor(_blankCursorTex, Vector2.zero, CursorMode.Auto);
+                _osCursorBlanked = true;
+            }
+            if (forceRefresh)
+            {
+                Cursor.visible = true;
+            }
+            Cursor.visible = false;
+        }
+
+        private void RestoreOsCursor()
+        {
+            if (_osCursorBlanked)
+            {
+                Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
+                _osCursorBlanked = false;
+            }
+            Cursor.visible = true;
+        }
+
+        private void RequestAutoRelock(int frames = 12)
+        {
+            _editorExplicitEscUnlock = false;
+            _relockRetryFrames = Mathf.Max(_relockRetryFrames, frames);
+        }
+
+        private void ApplyMenuCursorLockForScreen(bool forceRefresh = false)
         {
             if (Application.isFocused && MultiMouseInput.HasPermission && MultiMouseInput.ConnectedCount > 0)
             {
                 Cursor.lockState = CursorLockMode.Locked;
-                Cursor.visible = false;
+                ApplyHiddenOsCursor(forceRefresh);
+            }
+            else if (Application.isFocused)
+            {
+                Cursor.lockState = CursorLockMode.None;
             }
             else
             {
                 Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
+                RestoreOsCursor();
             }
         }
 
@@ -627,10 +697,73 @@ namespace DoubleMouse
                 ClearMenuBursts();
                 _pendingRelockOnRelease = false;
                 if (_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(false);
+                if (Application.isFocused)
+                {
+                    if (MultiMouseInput.HasPermission && MultiMouseInput.ConnectedCount > 0
+                        && (Cursor.lockState != CursorLockMode.Locked || _relockRetryFrames > 0))
+                    {
+                        bool wasLocked = Cursor.lockState == CursorLockMode.Locked;
+                        Cursor.lockState = CursorLockMode.Locked;
+                        ApplyHiddenOsCursor(!wasLocked || _relockRetryFrames == 1);
+                        if (_relockRetryFrames > 0) _relockRetryFrames--;
+                    }
+                    else
+                    {
+                        ApplyHiddenOsCursor(false);
+                    }
+                }
                 return;
             }
 
             UpdateMenuBursts();
+
+            bool hasMouse = TryGetMenuMouseState(out Vector2 osScreenPos, out bool osLeftDown, out bool osRightDown, out bool osLeftClicked, out bool osRightClicked);
+            bool insideView = Application.isFocused
+                && hasMouse
+                && osScreenPos.x >= 0f && osScreenPos.x <= Screen.width
+                && osScreenPos.y >= 0f && osScreenPos.y <= Screen.height;
+
+            if (_editorExplicitEscUnlock)
+            {
+                if (insideView && (osLeftClicked || osRightClicked))
+                {
+                    _editorExplicitEscUnlock = false;
+                    _pendingRelockOnRelease = true;
+                }
+                else
+                {
+                    if (_virtualMenuActive) DeactivateVirtualMenuPointer();
+                    RestoreOsCursor();
+                    if (_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(false);
+                    return;
+                }
+            }
+
+            if (Application.isFocused && MultiMouseInput.HasPermission && MultiMouseInput.ConnectedCount > 0)
+            {
+                if (Cursor.lockState != CursorLockMode.Locked)
+                {
+                    if (_relockRetryFrames > 0 || insideView || _pendingRelockOnRelease)
+                    {
+                        if (!osLeftDown && !osRightDown)
+                        {
+                            _pendingRelockOnRelease = false;
+                            Cursor.lockState = CursorLockMode.Locked;
+                            ApplyHiddenOsCursor(true);
+                            if (_relockRetryFrames > 0) _relockRetryFrames--;
+                        }
+                        else
+                        {
+                            _pendingRelockOnRelease = true;
+                        }
+                    }
+                }
+                else if (_relockRetryFrames > 0)
+                {
+                    _relockRetryFrames--;
+                    ApplyHiddenOsCursor(_relockRetryFrames == 0);
+                }
+            }
 
             bool canVirtual = Application.isFocused
                 && MultiMouseInput.HasPermission
@@ -704,7 +837,7 @@ namespace DoubleMouse
                 _menuCursorRect.localScale = Vector3.one * (1f + _menuCursorPulse * 0.30f);
                 _menuCursorImg.color = _menuCursorColor;
                 if (!_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(true);
-                Cursor.visible = false;
+                ApplyHiddenOsCursor(false);
 
                 bool primaryDown = _captureTarget == CaptureTarget.None
                     && ((hasLeft && leftState.AnyButtonDown) || (distinctRight && rightState.AnyButtonDown));
@@ -717,17 +850,11 @@ namespace DoubleMouse
                 DeactivateVirtualMenuPointer();
             }
 
-            bool hasMouse = TryGetMenuMouseState(out Vector2 osScreenPos, out bool osLeftDown, out bool osRightDown, out bool osLeftClicked, out bool osRightClicked);
-            bool insideView = Application.isFocused
-                && hasMouse
-                && osScreenPos.x >= 0f && osScreenPos.x <= Screen.width
-                && osScreenPos.y >= 0f && osScreenPos.y <= Screen.height;
-
             if (!insideView)
             {
                 _pendingRelockOnRelease = false;
                 _osRightVirtualPressing = false;
-                Cursor.visible = true;
+                RestoreOsCursor();
                 if (_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(false);
                 return;
             }
@@ -764,7 +891,7 @@ namespace DoubleMouse
             _menuCursorRect.localScale = Vector3.one * (1f + _menuCursorPulse * 0.30f);
             _menuCursorImg.color = _menuCursorColor;
             if (!_menuCursorImg.gameObject.activeSelf) _menuCursorImg.gameObject.SetActive(true);
-            Cursor.visible = false;
+            ApplyHiddenOsCursor(false);
 
             if (_captureTarget == CaptureTarget.None && !osLeftDown && (osRightDown || _osRightVirtualPressing))
             {
@@ -775,20 +902,6 @@ namespace DoubleMouse
             {
                 DispatchVirtualPointerUI(osScreenPos, false);
                 _osRightVirtualPressing = false;
-            }
-
-            if (MultiMouseInput.HasPermission && MultiMouseInput.ConnectedCount > 0)
-            {
-                if (osLeftClicked || osRightClicked)
-                {
-                    _pendingRelockOnRelease = true;
-                }
-                if (_pendingRelockOnRelease && !osLeftDown && !osRightDown)
-                {
-                    _pendingRelockOnRelease = false;
-                    Cursor.lockState = CursorLockMode.Locked;
-                    Cursor.visible = false;
-                }
             }
         }
 
@@ -1011,33 +1124,50 @@ namespace DoubleMouse
             {
                 _captureTarget = CaptureTarget.None;
                 RefreshMouseAssignModalUI();
+                RequestAutoRelock(12);
                 return;
             }
 
             if (_modal != ModalType.None)
             {
                 CloseModal();
+                RequestAutoRelock(12);
                 return;
             }
 
             if (_transitionPhase != TransitionPhase.None)
             {
+                RequestAutoRelock(12);
                 return;
             }
 
             if (_screen == ScreenState.Playing)
             {
                 _rhythmController?.StopGame();
-                ApplyMenuCursorLockForScreen();
+                RequestAutoRelock(12);
+                ApplyMenuCursorLockForScreen(true);
                 StartScreenTransition(ScreenState.SongSelect, CurrentSong, _selectedDifficulty);
             }
             else if (_screen == ScreenState.Result)
             {
+                RequestAutoRelock(12);
                 StartScreenTransition(ScreenState.SongSelect, CurrentSong, _selectedDifficulty);
             }
             else if (_screen == ScreenState.SongSelect)
             {
+                RequestAutoRelock(12);
                 StartScreenTransition(ScreenState.Title, CurrentSong, _selectedDifficulty);
+            }
+            else
+            {
+#if UNITY_EDITOR
+                _editorExplicitEscUnlock = true;
+                _relockRetryFrames = 0;
+                _pendingRelockOnRelease = false;
+                DeactivateVirtualMenuPointer();
+                RestoreOsCursor();
+                if (_menuCursorImg != null) _menuCursorImg.gameObject.SetActive(false);
+#endif
             }
         }
 
@@ -2635,7 +2765,8 @@ namespace DoubleMouse
             if (_resultGoodValueText != null) _resultGoodValueText.text = res.GoodCount.ToString();
             if (_resultMissValueText != null) _resultMissValueText.text = res.MissCount.ToString();
 
-            ApplyMenuCursorLockForScreen();
+            RequestAutoRelock(12);
+            ApplyMenuCursorLockForScreen(true);
             StartScreenTransition(ScreenState.Result, FindSongById(res.SongId) ?? CurrentSong, res.Difficulty);
         }
 
@@ -2732,13 +2863,19 @@ namespace DoubleMouse
                 {
                     _transitionPhase = TransitionPhase.None;
                     if (_transitionPanel != null) _transitionPanel.SetActive(false);
+                    RequestAutoRelock(8);
                     if (_screen == ScreenState.Playing)
                     {
+                        ApplyHiddenOsCursor(true);
                         _rhythmController?.BeginCountdown();
                     }
-                    else if (_screen == ScreenState.SongSelect)
+                    else
                     {
-                        BeginSongPreview(CurrentSong, 0f);
+                        ApplyMenuCursorLockForScreen(true);
+                        if (_screen == ScreenState.SongSelect)
+                        {
+                            BeginSongPreview(CurrentSong, 0f);
+                        }
                     }
                 }
             }
@@ -2771,11 +2908,14 @@ namespace DoubleMouse
             {
                 DeactivateVirtualMenuPointer();
                 ClearMenuBursts();
+                RequestAutoRelock(12);
+                ApplyHiddenOsCursor(true);
             }
             else
             {
                 _rhythmController?.StopGame();
-                ApplyMenuCursorLockForScreen();
+                RequestAutoRelock(12);
+                ApplyMenuCursorLockForScreen(true);
             }
 
             if (next != ScreenState.SongSelect)
