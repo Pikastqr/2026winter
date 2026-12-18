@@ -23,7 +23,6 @@ namespace DoubleMouse
             public float BaseSize;
             public float Elapsed;
             public float Duration;
-            public float SpinSign;
             public Color BaseColor;
         }
 
@@ -87,19 +86,19 @@ namespace DoubleMouse
         private readonly CanvasGroup[] _layerGroups = new CanvasGroup[RhythmDifficultyInfo.Count];
         private readonly float[] _layerAlphas = new float[RhythmDifficultyInfo.Count];
 
-        // Stardust: 7 Large + 7 Small
-        private readonly TwinkleStar[] _stardustStars = new TwinkleStar[14];
+        // Stardust: 7 Large + 14 Small
+        private readonly TwinkleStar[] _stardustStars = new TwinkleStar[21];
 
-        // Comet: 10 Small stars + 5 slow 45deg comets
-        private readonly TwinkleStar[] _cometStars = new TwinkleStar[10];
+        // Comet: 20 Small stars + 5 slow 45deg comets
+        private readonly TwinkleStar[] _cometStars = new TwinkleStar[20];
         private readonly FallingComet[] _comets = new FallingComet[5];
 
-        // Meteor: 9 Large stars + 4 fast 45deg meteors with smooth clockwise spin
-        private readonly TwinkleStar[] _meteorStars = new TwinkleStar[9];
+        // Meteor: 20 Small stars + 4 fast 45deg meteors with smooth clockwise spin
+        private readonly TwinkleStar[] _meteorStars = new TwinkleStar[20];
         private readonly FallingMeteor[] _meteors = new FallingMeteor[4];
 
-        // Nova: 10 Small stars + 9 outward projectiles + Giant dual center star + 8 orbiting stars
-        private readonly TwinkleStar[] _novaStars = new TwinkleStar[10];
+        // Nova: 20 Small stars + 9 outward projectiles + Giant dual center star + 8 orbiting stars
+        private readonly TwinkleStar[] _novaStars = new TwinkleStar[20];
         private readonly RadialProjectile[] _novaProjectiles = new RadialProjectile[9];
         private RectTransform _novaCenterStarA;
         private RectTransform _novaCenterStarB;
@@ -208,13 +207,15 @@ namespace DoubleMouse
             for (int i = 0; i < _stardustStars.Length; i++)
             {
                 bool isLarge = i < 7;
-                float size = isLarge ? Random.Range(96f, 114f) : Random.Range(54f, 68f);
+                float size = isLarge ? Random.Range(96f, 114f) : Random.Range(27f, 34f);
                 _stardustStars[i] = CreateTwinkleStar(
                     root,
                     $"SdStar_{i}",
                     size,
                     StardustMotifColor,
-                    i / (float)_stardustStars.Length
+                    i / (float)_stardustStars.Length,
+                    _stardustStars,
+                    i
                 );
             }
         }
@@ -227,9 +228,11 @@ namespace DoubleMouse
                 _cometStars[i] = CreateTwinkleStar(
                     root,
                     $"CmStar_{i}",
-                    Random.Range(54f, 66f),
+                    Random.Range(27f, 34f),
                     CometMotifColor,
-                    i / (float)_cometStars.Length
+                    i / (float)_cometStars.Length,
+                    _cometStars,
+                    i
                 );
             }
 
@@ -251,9 +254,11 @@ namespace DoubleMouse
                 _meteorStars[i] = CreateTwinkleStar(
                     root,
                     $"MtStar_{i}",
-                    Random.Range(96f, 114f),
+                    Random.Range(27f, 34f),
                     MeteorMotifColor,
-                    i / (float)_meteorStars.Length
+                    i / (float)_meteorStars.Length,
+                    _meteorStars,
+                    i
                 );
             }
 
@@ -276,9 +281,11 @@ namespace DoubleMouse
                 _novaStars[i] = CreateTwinkleStar(
                     root,
                     $"NvBgStar_{i}",
-                    Random.Range(52f, 64f),
+                    Random.Range(27f, 34f),
                     NovaMotifColor,
-                    i / (float)_novaStars.Length
+                    i / (float)_novaStars.Length,
+                    _novaStars,
+                    i
                 );
             }
 
@@ -322,7 +329,7 @@ namespace DoubleMouse
             UpdateNovaOrbitPositions();
         }
 
-        private TwinkleStar CreateTwinkleStar(Transform parent, string name, float baseSize, Color color, float initialPhaseNorm)
+        private TwinkleStar CreateTwinkleStar(Transform parent, string name, float baseSize, Color color, float initialPhaseNorm, TwinkleStar[] existingStars, int starIndex)
         {
             var img = CreateImage(name, parent, _starSprite, color);
             float dur = Random.Range(2.4f, 3.8f);
@@ -333,13 +340,55 @@ namespace DoubleMouse
                 BaseSize = baseSize,
                 Duration = dur,
                 Elapsed = Mathf.Repeat(initialPhaseNorm, 1f) * dur,
-                SpinSign = -1f,
                 BaseColor = color
             };
             star.Rect.sizeDelta = new Vector2(baseSize, baseSize);
-            star.Rect.anchoredPosition = new Vector2(Random.Range(-880f, 880f), Random.Range(-380f, 460f));
+            star.Rect.anchoredPosition = PickWellSpacedPosition(existingStars, starIndex);
             ApplyTwinkleStarVisual(star);
             return star;
+        }
+
+        private static Vector2 PickWellSpacedPosition(TwinkleStar[] stars, int skipIndex)
+        {
+            Vector2 bestPos = new Vector2(Random.Range(-960f, 960f), Random.Range(-540f, 540f));
+            float bestMinDistSq = -1f;
+
+            for (int c = 0; c < 12; c++)
+            {
+                Vector2 candidate = c == 0
+                    ? bestPos
+                    : new Vector2(Random.Range(-960f, 960f), Random.Range(-540f, 540f));
+
+                float minDistSq = float.MaxValue;
+                bool hasAnyNeighbor = false;
+
+                if (stars != null)
+                {
+                    for (int j = 0; j < stars.Length; j++)
+                    {
+                        if (j == skipIndex) continue;
+                        var other = stars[j];
+                        if (other == null || other.Rect == null) continue;
+
+                        hasAnyNeighbor = true;
+                        Vector2 diff = candidate - other.Rect.anchoredPosition;
+                        float distSq = diff.sqrMagnitude;
+                        if (distSq < minDistSq)
+                            minDistSq = distSq;
+                    }
+                }
+
+                if (!hasAnyNeighbor)
+                    return candidate;
+
+                if (minDistSq > bestMinDistSq)
+                {
+                    bestMinDistSq = minDistSq;
+                    bestPos = candidate;
+                }
+            }
+
+            return bestPos;
         }
 
         private static void TickTwinkleStars(TwinkleStar[] stars, float dt)
@@ -352,8 +401,7 @@ namespace DoubleMouse
                 {
                     s.Elapsed -= s.Duration;
                     s.Duration = Random.Range(2.4f, 3.8f);
-                    s.SpinSign = -1f;
-                    s.Rect.anchoredPosition = new Vector2(Random.Range(-880f, 880f), Random.Range(-380f, 460f));
+                    s.Rect.anchoredPosition = PickWellSpacedPosition(stars, i);
                 }
                 ApplyTwinkleStarVisual(s);
             }
@@ -387,7 +435,7 @@ namespace DoubleMouse
             }
 
             s.Rect.localScale = Vector3.one * scale;
-            s.Rect.localRotation = Quaternion.Euler(0f, 0f, s.SpinSign * 360f * Mathf.SmoothStep(0f, 1f, t));
+            s.Rect.localRotation = Quaternion.identity;
             var c = s.BaseColor;
             c.a *= alpha;
             s.Img.color = c;
