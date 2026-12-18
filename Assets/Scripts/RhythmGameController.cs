@@ -43,6 +43,7 @@ namespace DoubleMouse
             public Image HeadImage;
 
             // Legacy Long visual (longId <= 0)
+            public GameObject LongRootObj;
             public GameObject LongOuterObj;
             public GameObject LongInnerObj;
             public GameObject LongChevronsObj;
@@ -66,6 +67,7 @@ namespace DoubleMouse
             public float EndTime;
             public bool StartJudged;
             public readonly List<RhythmNoteData> Nodes = new List<RhythmNoteData>(8);
+            public GameObject RootObj;
             public GameObject OuterObj;
             public GameObject InnerObj;
             public GameObject ChevronsObj;
@@ -100,6 +102,15 @@ namespace DoubleMouse
             public bool AllowWhileNoteAHolding;
             public RectTransform LineRect;
             public Image LineImage;
+        }
+
+        private struct LayerSortItem
+        {
+            public Transform Transform;
+            public float SortTime;
+            public int Hand;
+            public float EndTime;
+            public int TieId;
         }
 
         private sealed class QuadGradientEffect : BaseMeshEffect
@@ -221,9 +232,7 @@ namespace DoubleMouse
         private readonly Sprite _finishRayCyanPinkSprite;
         private readonly Sprite _finishApStreakSprite;
 
-        private RectTransform _longOuterLayer;
-        private RectTransform _longInnerLayer;
-        private RectTransform _longChevronsLayer;
+        private RectTransform _longsLayer;
         private RectTransform _simLinesLayer;
         private RectTransform _notesLayer;
         private RectTransform _effectsLayer;
@@ -268,6 +277,7 @@ namespace DoubleMouse
         private readonly List<FloatingJudge> _judges = new List<FloatingJudge>(24);
         private readonly List<BurstRing> _bursts = new List<BurstRing>(24);
         private readonly List<Vector2> _tmpPathPoints = new List<Vector2>(8);
+        private readonly List<LayerSortItem> _layerSortTmp = new List<LayerSortItem>(32);
 
         private const float CountdownInitialDelay = 0.50f;
         private const float CountdownStepDuration = 1.00f;
@@ -438,9 +448,7 @@ namespace DoubleMouse
             _edgeGlowImg.rectTransform.offsetMax = new Vector2(-30f, -30f);
             _edgeGlowGrad = _edgeGlowImg.gameObject.AddComponent<QuadGradientEffect>();
 
-            _longOuterLayer = CreateLayer("LongOuterLayer", _panel.transform);
-            _longInnerLayer = CreateLayer("LongInnerLayer", _panel.transform);
-            _longChevronsLayer = CreateLayer("LongChevronsLayer", _panel.transform);
+            _longsLayer = CreateLayer("LongsLayer", _panel.transform);
             _simLinesLayer = CreateLayer("SimLinesLayer", _panel.transform);
             _notesLayer = CreateLayer("NotesLayer", _panel.transform);
             _effectsLayer = CreateLayer("EffectsLayer", _panel.transform);
@@ -1434,6 +1442,98 @@ namespace DoubleMouse
             }
 
             _liveNotes.Add(ln);
+            SortLongsLayerOrder();
+            SortNotesLayerOrder();
+        }
+
+        private static int CompareLayerSortItem(LayerSortItem a, LayerSortItem b)
+        {
+            if (a.SortTime > b.SortTime + 0.005f) return -1;
+            if (b.SortTime > a.SortTime + 0.005f) return 1;
+
+            int handCmp = a.Hand.CompareTo(b.Hand);
+            if (handCmp != 0) return handCmp;
+
+            if (a.EndTime > b.EndTime + 0.005f) return -1;
+            if (b.EndTime > a.EndTime + 0.005f) return 1;
+
+            return a.TieId.CompareTo(b.TieId);
+        }
+
+        private void SortLongsLayerOrder()
+        {
+            _layerSortTmp.Clear();
+            for (int i = 0; i < _liveLongSpans.Count; i++)
+            {
+                var span = _liveLongSpans[i];
+                if (span.RootObj == null) continue;
+                _layerSortTmp.Add(new LayerSortItem
+                {
+                    Transform = span.RootObj.transform,
+                    SortTime = span.StartTime,
+                    Hand = span.Hand,
+                    EndTime = span.EndTime,
+                    TieId = span.LongId
+                });
+            }
+
+            for (int i = 0; i < _liveNotes.Count; i++)
+            {
+                var ln = _liveNotes[i];
+                if (ln.LongRootObj == null) continue;
+                _layerSortTmp.Add(new LayerSortItem
+                {
+                    Transform = ln.LongRootObj.transform,
+                    SortTime = ln.Data.time,
+                    Hand = ln.Data.hand,
+                    EndTime = ln.Data.endTime,
+                    TieId = -1 - i
+                });
+            }
+
+            _layerSortTmp.Sort(CompareLayerSortItem);
+            for (int i = 0; i < _layerSortTmp.Count; i++)
+            {
+                _layerSortTmp[i].Transform.SetSiblingIndex(i);
+            }
+        }
+
+        private void SortNotesLayerOrder()
+        {
+            _layerSortTmp.Clear();
+            for (int i = 0; i < _liveNotes.Count; i++)
+            {
+                var ln = _liveNotes[i];
+                if (ln.Root == null) continue;
+                _layerSortTmp.Add(new LayerSortItem
+                {
+                    Transform = ln.Root.transform,
+                    SortTime = ln.Data.time,
+                    Hand = ln.Data.hand,
+                    EndTime = ln.Data.endTime,
+                    TieId = i
+                });
+            }
+
+            for (int i = 0; i < _liveLongSpans.Count; i++)
+            {
+                var span = _liveLongSpans[i];
+                if (span.EndCriticalStarImage == null) continue;
+                _layerSortTmp.Add(new LayerSortItem
+                {
+                    Transform = span.EndCriticalStarImage.transform,
+                    SortTime = span.EndTime,
+                    Hand = span.Hand,
+                    EndTime = span.EndTime,
+                    TieId = 100000 + span.LongId
+                });
+            }
+
+            _layerSortTmp.Sort(CompareLayerSortItem);
+            for (int i = 0; i < _layerSortTmp.Count; i++)
+            {
+                _layerSortTmp[i].Transform.SetSiblingIndex(i);
+            }
         }
 
         private void AddSimLine(LiveNote noteA, LiveNote noteB, bool allowHolding, Vector2 posA, Vector2 posB)
@@ -1482,16 +1582,20 @@ namespace DoubleMouse
             span.EndTime = span.Nodes[span.Nodes.Count - 1].time;
             if (_songTime >= span.EndTime) return;
 
+            span.RootObj = new GameObject($"LongSpan_{longId}");
+            span.RootObj.transform.SetParent(_longsLayer, false);
+            StretchFull(span.RootObj.AddComponent<RectTransform>());
+
             span.OuterObj = new GameObject($"LongSpanOuter_{longId}");
-            span.OuterObj.transform.SetParent(_longOuterLayer, false);
+            span.OuterObj.transform.SetParent(span.RootObj.transform, false);
             StretchFull(span.OuterObj.AddComponent<RectTransform>());
 
             span.InnerObj = new GameObject($"LongSpanInner_{longId}");
-            span.InnerObj.transform.SetParent(_longInnerLayer, false);
+            span.InnerObj.transform.SetParent(span.RootObj.transform, false);
             StretchFull(span.InnerObj.AddComponent<RectTransform>());
 
             span.ChevronsObj = new GameObject($"LongSpanChevrons_{longId}");
-            span.ChevronsObj.transform.SetParent(_longChevronsLayer, false);
+            span.ChevronsObj.transform.SetParent(span.RootObj.transform, false);
             StretchFull(span.ChevronsObj.AddComponent<RectTransform>());
 
             Color mutedCol = new Color(noteColor.r * 0.76f, noteColor.g * 0.76f, noteColor.b * 0.76f, 1f);
@@ -1622,18 +1726,23 @@ namespace DoubleMouse
             GetLongPoints(n, _tmpPathPoints);
             Vector2 p0 = _tmpPathPoints[0];
 
+            var longRoot = new GameObject("LongNoteBody");
+            longRoot.transform.SetParent(_longsLayer, false);
+            StretchFull(longRoot.AddComponent<RectTransform>());
+            ln.LongRootObj = longRoot;
+
             var outerObj = new GameObject("LongOuter");
-            outerObj.transform.SetParent(_longOuterLayer, false);
+            outerObj.transform.SetParent(longRoot.transform, false);
             StretchFull(outerObj.AddComponent<RectTransform>());
             ln.LongOuterObj = outerObj;
 
             var innerObj = new GameObject("LongInner");
-            innerObj.transform.SetParent(_longInnerLayer, false);
+            innerObj.transform.SetParent(longRoot.transform, false);
             StretchFull(innerObj.AddComponent<RectTransform>());
             ln.LongInnerObj = innerObj;
 
             var chevObj = new GameObject("LongChevrons");
-            chevObj.transform.SetParent(_longChevronsLayer, false);
+            chevObj.transform.SetParent(longRoot.transform, false);
             StretchFull(chevObj.AddComponent<RectTransform>());
             ln.LongChevronsObj = chevObj;
 
@@ -2417,16 +2526,24 @@ namespace DoubleMouse
         private static void DestroyLiveNote(LiveNote ln)
         {
             if (ln.Root != null) UnityEngine.Object.Destroy(ln.Root);
-            if (ln.LongOuterObj != null) UnityEngine.Object.Destroy(ln.LongOuterObj);
-            if (ln.LongInnerObj != null) UnityEngine.Object.Destroy(ln.LongInnerObj);
-            if (ln.LongChevronsObj != null) UnityEngine.Object.Destroy(ln.LongChevronsObj);
+            if (ln.LongRootObj != null) UnityEngine.Object.Destroy(ln.LongRootObj);
+            else
+            {
+                if (ln.LongOuterObj != null) UnityEngine.Object.Destroy(ln.LongOuterObj);
+                if (ln.LongInnerObj != null) UnityEngine.Object.Destroy(ln.LongInnerObj);
+                if (ln.LongChevronsObj != null) UnityEngine.Object.Destroy(ln.LongChevronsObj);
+            }
         }
 
         private static void DestroyLongSpan(LiveLongSpan span)
         {
-            if (span.OuterObj != null) UnityEngine.Object.Destroy(span.OuterObj);
-            if (span.InnerObj != null) UnityEngine.Object.Destroy(span.InnerObj);
-            if (span.ChevronsObj != null) UnityEngine.Object.Destroy(span.ChevronsObj);
+            if (span.RootObj != null) UnityEngine.Object.Destroy(span.RootObj);
+            else
+            {
+                if (span.OuterObj != null) UnityEngine.Object.Destroy(span.OuterObj);
+                if (span.InnerObj != null) UnityEngine.Object.Destroy(span.InnerObj);
+                if (span.ChevronsObj != null) UnityEngine.Object.Destroy(span.ChevronsObj);
+            }
             if (span.TrackOrbImage != null) UnityEngine.Object.Destroy(span.TrackOrbImage.gameObject);
             if (span.EndCriticalStarImage != null) UnityEngine.Object.Destroy(span.EndCriticalStarImage.gameObject);
         }
