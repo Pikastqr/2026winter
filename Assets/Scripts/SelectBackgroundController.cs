@@ -23,6 +23,7 @@ namespace DoubleMouse
             public float BaseSize;
             public float Elapsed;
             public float Duration;
+            public float SpeedMultiplier;
             public Color BaseColor;
         }
 
@@ -86,20 +87,20 @@ namespace DoubleMouse
         private readonly CanvasGroup[] _layerGroups = new CanvasGroup[RhythmDifficultyInfo.Count];
         private readonly float[] _layerAlphas = new float[RhythmDifficultyInfo.Count];
 
-        // Stardust: 7 Large + 21 Small (1.5x of previous 14 small)
-        private readonly TwinkleStar[] _stardustStars = new TwinkleStar[28];
+        // Stardust: 7 Large + 11 Medium + 21 Small
+        private readonly TwinkleStar[] _stardustStars = new TwinkleStar[39];
 
-        // Comet: 28 Small stars (2.0x of previous 14 small) + 5 slow 45deg comets
-        private readonly TwinkleStar[] _cometStars = new TwinkleStar[28];
+        // Comet: 14 Medium + 28 Small stars + 5 slow 45deg comets
+        private readonly TwinkleStar[] _cometStars = new TwinkleStar[42];
         private readonly FallingComet[] _comets = new FallingComet[5];
 
-        // Meteor: 35 Small stars (2.5x of previous 14 small) + 4 fast 45deg meteors with smooth clockwise spin
-        private readonly TwinkleStar[] _meteorStars = new TwinkleStar[35];
+        // Meteor: 18 Medium + 35 Small stars + 4 fast 45deg meteors with smooth clockwise spin
+        private readonly TwinkleStar[] _meteorStars = new TwinkleStar[53];
         private readonly FallingMeteor[] _meteors = new FallingMeteor[4];
 
-        // Nova: 42 Small stars (3.0x of previous 14 small) + 9 outward projectiles + Giant dual center star + 8 orbiting stars
-        private readonly TwinkleStar[] _novaStars = new TwinkleStar[42];
-        private readonly RadialProjectile[] _novaProjectiles = new RadialProjectile[9];
+        // Nova: 21 Medium + 42 Small stars + 12 outward projectiles (8 Comets + 4 Meteors) + Giant dual center star + 8 orbiting stars
+        private readonly TwinkleStar[] _novaStars = new TwinkleStar[63];
+        private readonly RadialProjectile[] _novaProjectiles = new RadialProjectile[12];
         private RectTransform _novaCenterStarA;
         private RectTransform _novaCenterStarB;
         private float _novaCenterPulseTime;
@@ -204,18 +205,43 @@ namespace DoubleMouse
         private void BuildStardustLayer(RectTransform parent)
         {
             var root = CreateDifficultyLayer((int)RhythmDifficulty.Stardust, "StardustBgLayer", parent);
+            const int largeCount = 7;
+            const int mediumCount = 11;
+            int smallCount = _stardustStars.Length - largeCount - mediumCount;
+
             for (int i = 0; i < _stardustStars.Length; i++)
             {
-                bool isLarge = i < 7;
-                float size = isLarge ? Random.Range(96f, 114f) : Random.Range(27f, 34f);
+                float size;
+                float speedMult;
+                float phase;
+                if (i < largeCount)
+                {
+                    size = Random.Range(96f, 114f);
+                    speedMult = 1f;
+                    phase = i / (float)largeCount;
+                }
+                else if (i < largeCount + mediumCount)
+                {
+                    size = Random.Range(40.5f, 51f);
+                    speedMult = 1f;
+                    phase = (i - largeCount) / (float)mediumCount;
+                }
+                else
+                {
+                    size = Random.Range(27f, 34f);
+                    speedMult = 1.5f;
+                    phase = (i - largeCount - mediumCount) / (float)smallCount;
+                }
+
                 _stardustStars[i] = CreateTwinkleStar(
                     root,
                     $"SdStar_{i}",
                     size,
                     StardustMotifColor,
-                    i / (float)_stardustStars.Length,
+                    phase,
                     _stardustStars,
-                    i
+                    i,
+                    speedMult
                 );
             }
         }
@@ -223,16 +249,25 @@ namespace DoubleMouse
         private void BuildCometLayer(RectTransform parent)
         {
             var root = CreateDifficultyLayer((int)RhythmDifficulty.Comet, "CometBgLayer", parent);
+            const int mediumCount = 14;
+            int smallCount = _cometStars.Length - mediumCount;
+
             for (int i = 0; i < _cometStars.Length; i++)
             {
+                bool isMedium = i < mediumCount;
+                float size = isMedium ? Random.Range(40.5f, 51f) : Random.Range(27f, 34f);
+                float speedMult = isMedium ? 1f : 1.5f;
+                float phase = isMedium ? i / (float)mediumCount : (i - mediumCount) / (float)smallCount;
+
                 _cometStars[i] = CreateTwinkleStar(
                     root,
                     $"CmStar_{i}",
-                    Random.Range(27f, 34f),
+                    size,
                     CometMotifColor,
-                    i / (float)_cometStars.Length,
+                    phase,
                     _cometStars,
-                    i
+                    i,
+                    speedMult
                 );
             }
 
@@ -249,16 +284,25 @@ namespace DoubleMouse
         private void BuildMeteorLayer(RectTransform parent)
         {
             var root = CreateDifficultyLayer((int)RhythmDifficulty.Meteor, "MeteorBgLayer", parent);
+            const int mediumCount = 18;
+            int smallCount = _meteorStars.Length - mediumCount;
+
             for (int i = 0; i < _meteorStars.Length; i++)
             {
+                bool isMedium = i < mediumCount;
+                float size = isMedium ? Random.Range(40.5f, 51f) : Random.Range(27f, 34f);
+                float speedMult = isMedium ? 1f : 1.5f;
+                float phase = isMedium ? i / (float)mediumCount : (i - mediumCount) / (float)smallCount;
+
                 _meteorStars[i] = CreateTwinkleStar(
                     root,
                     $"MtStar_{i}",
-                    Random.Range(27f, 34f),
+                    size,
                     MeteorMotifColor,
-                    i / (float)_meteorStars.Length,
+                    phase,
                     _meteorStars,
-                    i
+                    i,
+                    speedMult
                 );
             }
 
@@ -275,17 +319,25 @@ namespace DoubleMouse
         private void BuildNovaLayer(RectTransform parent)
         {
             var root = CreateDifficultyLayer((int)RhythmDifficulty.Nova, "NovaBgLayer", parent);
+            const int mediumCount = 21;
+            int smallCount = _novaStars.Length - mediumCount;
 
             for (int i = 0; i < _novaStars.Length; i++)
             {
+                bool isMedium = i < mediumCount;
+                float size = isMedium ? Random.Range(40.5f, 51f) : Random.Range(27f, 34f);
+                float speedMult = isMedium ? 1f : 1.5f;
+                float phase = isMedium ? i / (float)mediumCount : (i - mediumCount) / (float)smallCount;
+
                 _novaStars[i] = CreateTwinkleStar(
                     root,
                     $"NvBgStar_{i}",
-                    Random.Range(27f, 34f),
+                    size,
                     NovaMotifColor,
-                    i / (float)_novaStars.Length,
+                    phase,
                     _novaStars,
-                    i
+                    i,
+                    speedMult
                 );
             }
 
@@ -295,7 +347,7 @@ namespace DoubleMouse
 
             for (int i = 0; i < _novaProjectiles.Length; i++)
             {
-                bool isMeteor = (i % 2 == 1);
+                bool isMeteor = (i % 3 == 1);
                 var p = CreateRadialProjectile(projLayer, $"NovaProj_{i}", isMeteor);
                 ResetRadialProjectile(p, true, i, _novaProjectiles.Length);
                 _novaProjectiles[i] = p;
@@ -329,7 +381,15 @@ namespace DoubleMouse
             UpdateNovaOrbitPositions();
         }
 
-        private TwinkleStar CreateTwinkleStar(Transform parent, string name, float baseSize, Color color, float initialPhaseNorm, TwinkleStar[] existingStars, int starIndex)
+        private TwinkleStar CreateTwinkleStar(
+            Transform parent,
+            string name,
+            float baseSize,
+            Color color,
+            float initialPhaseNorm,
+            TwinkleStar[] existingStars,
+            int starIndex,
+            float speedMultiplier = 1f)
         {
             var img = CreateImage(name, parent, _starSprite, color);
             float dur = Random.Range(2.4f, 3.8f);
@@ -340,6 +400,7 @@ namespace DoubleMouse
                 BaseSize = baseSize,
                 Duration = dur,
                 Elapsed = Mathf.Repeat(initialPhaseNorm, 1f) * dur,
+                SpeedMultiplier = speedMultiplier,
                 BaseColor = color
             };
             star.Rect.sizeDelta = new Vector2(baseSize, baseSize);
@@ -396,7 +457,7 @@ namespace DoubleMouse
             for (int i = 0; i < stars.Length; i++)
             {
                 var s = stars[i];
-                s.Elapsed += dt;
+                s.Elapsed += dt * s.SpeedMultiplier;
                 if (s.Elapsed >= s.Duration)
                 {
                     s.Elapsed -= s.Duration;
@@ -640,7 +701,7 @@ namespace DoubleMouse
 
         private static void ResetRadialProjectile(RadialProjectile p, bool initialPrewarm, int index, int total)
         {
-            p.Speed = p.IsMeteor ? Random.Range(520f, 680f) : Random.Range(340f, 460f);
+            p.Speed = p.IsMeteor ? Random.Range(364f, 476f) : Random.Range(340f, 460f);
             float sector = (index / (float)Mathf.Max(1, total)) * 360f;
             p.AngleDeg = sector + Random.Range(-28f, 28f);
             float rad = p.AngleDeg * Mathf.Deg2Rad;
