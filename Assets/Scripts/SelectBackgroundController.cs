@@ -15,6 +15,10 @@ namespace DoubleMouse
         private static readonly Color MeteorMotifColor = new Color32(190, 6, 16, 255);
         private static readonly Color NovaMotifColor = new Color32(154, 0, 218, 255);
         private static readonly Color NovaCenterStarColor = new Color32(174, 0, 238, 175);
+        private static readonly Color TitleCyanColor = new Color32(0, 232, 255, 255);
+        private static readonly Color TitlePinkColor = new Color32(255, 64, 224, 255);
+        private static readonly Color TitleCyanCenterColor = new Color32(0, 232, 255, 190);
+        private static readonly Color TitlePinkCenterColor = new Color32(255, 64, 224, 190);
 
         private sealed class TwinkleStar
         {
@@ -108,21 +112,35 @@ namespace DoubleMouse
         private readonly OrbitStar[] _novaOrbitStars = new OrbitStar[8];
 
         private RhythmDifficulty _activeDifficulty = RhythmDifficulty.Stardust;
+        private readonly bool _titleCyanPinkMode;
+        private readonly float _titleLayerAlpha;
+        private readonly float _novaCenterY;
 
-        public SelectBackgroundController(RectTransform parentLayer)
+        public SelectBackgroundController(RectTransform parentLayer, bool titleCyanPinkMode = false, float titleLayerAlpha = 0.40f)
         {
+            _titleCyanPinkMode = titleCyanPinkMode;
+            _titleLayerAlpha = Mathf.Clamp01(titleLayerAlpha);
+            _novaCenterY = titleCyanPinkMode ? 0f : NovaCenterY;
+
             _starSprite = ProceduralSprites.CreateFourPointStarSprite(256, 0.25f);
             _fatStarSprite = ProceduralSprites.CreateFourPointStarSprite(512, 0.40f);
             _cometTailSprite = ProceduralSprites.CreateCometTailSprite(256, 32);
             _kiteTailSprite = ProceduralSprites.CreateKiteTailSprite(256, 64);
             _thinDiamondSprite = ProceduralSprites.CreateThinDiamondSprite(128, 32);
 
-            BuildStardustLayer(parentLayer);
-            BuildCometLayer(parentLayer);
-            BuildMeteorLayer(parentLayer);
-            BuildNovaLayer(parentLayer);
-
-            SetDifficulty(RhythmDifficulty.Stardust, true);
+            if (_titleCyanPinkMode)
+            {
+                BuildNovaLayer(parentLayer);
+                SetDifficulty(RhythmDifficulty.Nova, true);
+            }
+            else
+            {
+                BuildStardustLayer(parentLayer);
+                BuildCometLayer(parentLayer);
+                BuildMeteorLayer(parentLayer);
+                BuildNovaLayer(parentLayer);
+                SetDifficulty(RhythmDifficulty.Stardust, true);
+            }
         }
 
         public void SetDifficulty(RhythmDifficulty difficulty, bool instant)
@@ -130,10 +148,11 @@ namespace DoubleMouse
             _activeDifficulty = difficulty;
             if (!instant) return;
 
+            float maxAlpha = _titleCyanPinkMode ? _titleLayerAlpha : 1f;
             int activeIdx = (int)difficulty;
             for (int i = 0; i < _layerGroups.Length; i++)
             {
-                float a = (i == activeIdx) ? 1f : 0f;
+                float a = (i == activeIdx) ? maxAlpha : 0f;
                 _layerAlphas[i] = a;
                 if (_layerGroups[i] != null) _layerGroups[i].alpha = a;
                 if (_layerObjects[i] != null) _layerObjects[i].SetActive(a > 0.004f);
@@ -145,10 +164,11 @@ namespace DoubleMouse
             float dt = Mathf.Min(deltaTime, 0.05f);
             if (dt <= 0f) return;
 
+            float maxAlpha = _titleCyanPinkMode ? _titleLayerAlpha : 1f;
             int activeIdx = (int)_activeDifficulty;
             for (int i = 0; i < _layerGroups.Length; i++)
             {
-                float target = (i == activeIdx) ? 1f : 0f;
+                float target = (i == activeIdx) ? maxAlpha : 0f;
                 float a = Mathf.MoveTowards(_layerAlphas[i], target, LayerFadeSpeed * dt);
                 _layerAlphas[i] = a;
                 bool visible = a > 0.004f;
@@ -329,11 +349,15 @@ namespace DoubleMouse
                 float speedMult = isMedium ? 1f : 1.5f;
                 float phase = isMedium ? i / (float)mediumCount : (i - mediumCount) / (float)smallCount;
 
+                Color starCol = _titleCyanPinkMode
+                    ? ((i % 2 == 0) ? TitleCyanColor : TitlePinkColor)
+                    : NovaMotifColor;
+
                 _novaStars[i] = CreateTwinkleStar(
                     root,
                     $"NvBgStar_{i}",
                     size,
-                    NovaMotifColor,
+                    starCol,
                     phase,
                     _novaStars,
                     i,
@@ -348,27 +372,36 @@ namespace DoubleMouse
             for (int i = 0; i < _novaProjectiles.Length; i++)
             {
                 bool isMeteor = (i % 3 == 1);
-                var p = CreateRadialProjectile(projLayer, $"NovaProj_{i}", isMeteor);
+                Color projCol = _titleCyanPinkMode
+                    ? ((i % 2 == 0) ? TitleCyanColor : TitlePinkColor)
+                    : NovaMotifColor;
+                var p = CreateRadialProjectile(projLayer, $"NovaProj_{i}", isMeteor, projCol);
                 ResetRadialProjectile(p, true, i, _novaProjectiles.Length);
                 _novaProjectiles[i] = p;
             }
 
             // Central Giant Dual Overlapping 4-Point Star (thicker arms)
-            var centerStarGoA = CreateImage("NovaCenterStarA", root, _fatStarSprite, NovaCenterStarColor);
+            Color centerColA = _titleCyanPinkMode ? TitleCyanCenterColor : NovaCenterStarColor;
+            Color centerColB = _titleCyanPinkMode ? TitlePinkCenterColor : NovaCenterStarColor;
+
+            var centerStarGoA = CreateImage("NovaCenterStarA", root, _fatStarSprite, centerColA);
             _novaCenterStarA = centerStarGoA.rectTransform;
-            _novaCenterStarA.anchoredPosition = new Vector2(0f, NovaCenterY);
+            _novaCenterStarA.anchoredPosition = new Vector2(0f, _novaCenterY);
             _novaCenterStarA.sizeDelta = new Vector2(640f, 640f);
 
-            var centerStarGoB = CreateImage("NovaCenterStarB", root, _fatStarSprite, NovaCenterStarColor);
+            var centerStarGoB = CreateImage("NovaCenterStarB", root, _fatStarSprite, centerColB);
             _novaCenterStarB = centerStarGoB.rectTransform;
-            _novaCenterStarB.anchoredPosition = new Vector2(0f, NovaCenterY);
+            _novaCenterStarB.anchoredPosition = new Vector2(0f, _novaCenterY);
             _novaCenterStarB.sizeDelta = new Vector2(640f, 640f);
             _novaCenterStarB.localRotation = Quaternion.Euler(0f, 0f, 45f);
 
             // 8 Orbiting Stars around center (half size)
             for (int i = 0; i < _novaOrbitStars.Length; i++)
             {
-                var img = CreateImage($"NovaOrbitStar_{i}", root, _starSprite, NovaMotifColor);
+                Color orbitCol = _titleCyanPinkMode
+                    ? ((i % 2 == 0) ? TitleCyanColor : TitlePinkColor)
+                    : NovaMotifColor;
+                var img = CreateImage($"NovaOrbitStar_{i}", root, _starSprite, orbitCol);
                 img.rectTransform.sizeDelta = new Vector2(56f, 56f);
                 _novaOrbitStars[i] = new OrbitStar
                 {
@@ -645,7 +678,7 @@ namespace DoubleMouse
             }
         }
 
-        private RadialProjectile CreateRadialProjectile(Transform parent, string name, bool isMeteor)
+        private RadialProjectile CreateRadialProjectile(Transform parent, string name, bool isMeteor, Color motifColor)
         {
             var root = new GameObject(name).AddComponent<RectTransform>();
             root.transform.SetParent(parent, false);
@@ -659,7 +692,7 @@ namespace DoubleMouse
             RectTransform tailRect;
             if (isMeteor)
             {
-                var tailImg = CreateImage("KiteTail", root, _kiteTailSprite, new Color(NovaMotifColor.r, NovaMotifColor.g, NovaMotifColor.b, 0.86f));
+                var tailImg = CreateImage("KiteTail", root, _kiteTailSprite, new Color(motifColor.r, motifColor.g, motifColor.b, 0.86f));
                 tailImg.rectTransform.pivot = new Vector2(0f, 0.5f);
                 tailImg.rectTransform.anchoredPosition = Vector2.zero;
                 tailImg.rectTransform.sizeDelta = new Vector2(Random.Range(320f, 410f), 54f);
@@ -667,7 +700,7 @@ namespace DoubleMouse
             }
             else
             {
-                var tailImg = CreateImage("CometTail", root, _cometTailSprite, new Color(NovaMotifColor.r, NovaMotifColor.g, NovaMotifColor.b, 0.85f));
+                var tailImg = CreateImage("CometTail", root, _cometTailSprite, new Color(motifColor.r, motifColor.g, motifColor.b, 0.85f));
                 tailImg.rectTransform.pivot = new Vector2(0f, 0.5f);
                 tailImg.rectTransform.anchoredPosition = Vector2.zero;
                 tailImg.rectTransform.sizeDelta = new Vector2(Random.Range(260f, 340f), 16f);
@@ -677,11 +710,11 @@ namespace DoubleMouse
             RectTransform headPivot;
             if (isMeteor)
             {
-                headPivot = BuildMeteorHead(root, headSize, NovaMotifColor);
+                headPivot = BuildMeteorHead(root, headSize, motifColor);
             }
             else
             {
-                var headImg = CreateImage("HeadStar", root, _starSprite, NovaMotifColor);
+                var headImg = CreateImage("HeadStar", root, _starSprite, motifColor);
                 headImg.rectTransform.sizeDelta = new Vector2(headSize, headSize);
                 headPivot = headImg.rectTransform;
             }
@@ -699,7 +732,7 @@ namespace DoubleMouse
             };
         }
 
-        private static void ResetRadialProjectile(RadialProjectile p, bool initialPrewarm, int index, int total)
+        private void ResetRadialProjectile(RadialProjectile p, bool initialPrewarm, int index, int total)
         {
             p.Speed = p.IsMeteor ? Random.Range(364f, 476f) : Random.Range(340f, 460f);
             float sector = (index / (float)Mathf.Max(1, total)) * 360f;
@@ -737,9 +770,9 @@ namespace DoubleMouse
             }
         }
 
-        private static void ApplyRadialProjectileVisual(RadialProjectile p)
+        private void ApplyRadialProjectileVisual(RadialProjectile p)
         {
-            p.Root.anchoredPosition = new Vector2(0f, NovaCenterY) + p.Dir * p.Radius;
+            p.Root.anchoredPosition = new Vector2(0f, _novaCenterY) + p.Dir * p.Radius;
             float emerge = Mathf.Clamp01((p.Radius - 50f) / 140f);
             float scale = Mathf.Lerp(0.45f, 1.0f, 1f - Mathf.Pow(1f - emerge, 2f));
             p.Root.localScale = Vector3.one * scale;
@@ -780,7 +813,7 @@ namespace DoubleMouse
                 if (o.Rect == null) continue;
                 float deg = o.BaseAngleDeg + _novaOrbitAngle;
                 float rad = deg * Mathf.Deg2Rad;
-                o.Rect.anchoredPosition = new Vector2(Mathf.Cos(rad) * o.Radius, NovaCenterY + Mathf.Sin(rad) * o.Radius);
+                o.Rect.anchoredPosition = new Vector2(Mathf.Cos(rad) * o.Radius, _novaCenterY + Mathf.Sin(rad) * o.Radius);
                 o.Rect.localRotation = Quaternion.Euler(0f, 0f, o.SelfSpin);
             }
         }

@@ -294,6 +294,7 @@ namespace DoubleMouse
         private const float JacketEffectLayerBDelay = 0.45f;
 
         private Image _selectBgImage;
+        private SelectBackgroundController _titleBgFx;
         private SelectBackgroundController _selectBgFx;
         private Button _diffPrevBtn;
         private Button _diffNextBtn;
@@ -2081,12 +2082,18 @@ namespace DoubleMouse
             StretchFull(bg.rectTransform);
             bg.raycastTarget = false;
 
+            var titleBgFxGo = new GameObject("TitleBgFxLayer");
+            titleBgFxGo.transform.SetParent(_titlePanel.transform, false);
+            var titleBgFxRect = titleBgFxGo.AddComponent<RectTransform>();
+            StretchFull(titleBgFxRect);
+            _titleBgFx = new SelectBackgroundController(titleBgFxRect, true, 0.40f);
+
             var titleLogoImg = CreateImage("TitleLogo", _titlePanel.transform, _titleLogoSprite, Color.white);
             titleLogoImg.rectTransform.anchoredPosition = new Vector2(0f, 158f);
-            float logoW = 555f;
+            float logoW = 760f;
             float logoH = _titleLogoSprite != null
                 ? logoW * (_titleLogoSprite.rect.height / Mathf.Max(1f, _titleLogoSprite.rect.width))
-                : 199f;
+                : 183f;
             titleLogoImg.rectTransform.sizeDelta = new Vector2(logoW, logoH);
             titleLogoImg.preserveAspect = true;
             titleLogoImg.raycastTarget = false;
@@ -2139,6 +2146,8 @@ namespace DoubleMouse
 
         private void UpdateTitleScreen()
         {
+            _titleBgFx?.Tick(Time.unscaledDeltaTime);
+
             if (_titlePermWarningBox != null)
             {
                 _titlePermWarningBox.SetActive(!MultiMouseInput.HasPermission && _modal == ModalType.None);
