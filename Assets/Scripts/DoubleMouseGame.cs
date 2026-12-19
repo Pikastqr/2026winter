@@ -140,6 +140,8 @@ namespace DoubleMouse
         private Sprite _hexButtonSprite;
         private Sprite _softResultBgSprite;
         private Sprite _resultBgSprite;
+        private Sprite _resultAllPerfectSprite;
+        private Sprite _resultFullComboSprite;
         private Sprite _judgePerfectSprite;
         private Sprite _judgeGreatSprite;
         private Sprite _judgeGoodSprite;
@@ -366,6 +368,9 @@ namespace DoubleMouse
         private float _resultEffectPhase;
         private Image _resultDiffEmblem;
         private Image _resultRankImage;
+        private Text _resultSongTitleText;
+        private Image _resultClearBadgeImage;
+        private Text _resultMaxComboValueText;
         private Text _resultRateText;
         private Text _resultPerfectValueText;
         private Text _resultGreatValueText;
@@ -428,6 +433,8 @@ namespace DoubleMouse
             _hexButtonSprite = ProceduralSprites.CreateBorderedHexagonSprite(1000, 640, 28f);
             _softResultBgSprite = ProceduralSprites.CreateSoftResultBgSprite(960, 540);
             _resultBgSprite = LoadSpriteFromResources("UI/ResultBackground");
+            _resultAllPerfectSprite = LoadSpriteFromResources("UI/Result_AllPerfect");
+            _resultFullComboSprite = LoadSpriteFromResources("UI/Result_FullCombo");
             _judgePerfectSprite = LoadSpriteFromResources("UI/Judge_Perfect");
             _judgeGreatSprite = LoadSpriteFromResources("UI/Judge_Great");
             _judgeGoodSprite = LoadSpriteFromResources("UI/Judge_Good");
@@ -3427,6 +3434,23 @@ namespace DoubleMouse
             StretchFull(_resultBgImage.rectTransform);
             _resultBgImage.raycastTarget = false;
 
+            // Top-left Song Title
+            _resultSongTitleText = CreateText(
+                "ResultSongTitle",
+                _resultPanel.transform,
+                string.Empty,
+                new Vector2(-904f, 462f),
+                new Vector2(820f, 68f),
+                48,
+                Color.white,
+                FontStyle.Normal,
+                TextAnchor.MiddleLeft
+            );
+            _resultSongTitleText.rectTransform.pivot = new Vector2(0f, 0.5f);
+            _resultSongTitleText.rectTransform.anchoredPosition = new Vector2(-904f, 462f);
+            _resultSongTitleText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _resultSongTitleText.raycastTarget = false;
+
             // Left side: Song Jacket + Difficulty Label overlapping bottom tip of jacket
             _resultJacketSlot = BuildJacketDisplay(
                 "ResultJacket",
@@ -3454,6 +3478,45 @@ namespace DoubleMouse
             _resultRankImage.rectTransform.sizeDelta = new Vector2(118f, 114f);
             _resultRankImage.preserveAspect = true;
             _resultRankImage.raycastTarget = false;
+
+            // Left small triangle: FC / AP badge (hidden when neither FC nor AP)
+            _resultClearBadgeImage = CreateImage("ResultClearBadge", _resultPanel.transform, null, Color.white);
+            _resultClearBadgeImage.rectTransform.anchoredPosition = new Vector2(324f, 206f);
+            _resultClearBadgeImage.rectTransform.sizeDelta = new Vector2(114f, 76f);
+            _resultClearBadgeImage.preserveAspect = true;
+            _resultClearBadgeImage.raycastTarget = false;
+            _resultClearBadgeImage.enabled = false;
+
+            // Right small triangle: Max Combo count + "Combo" label
+            _resultMaxComboValueText = CreateText(
+                "ResultMaxComboValue",
+                _resultPanel.transform,
+                "0",
+                new Vector2(635f, 224f),
+                new Vector2(160f, 40f),
+                32,
+                Color.white,
+                FontStyle.Normal,
+                TextAnchor.MiddleCenter
+            );
+            _resultMaxComboValueText.font = _resultFont;
+            _resultMaxComboValueText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _resultMaxComboValueText.raycastTarget = false;
+
+            var maxComboLabel = CreateText(
+                "ResultMaxComboLabel",
+                _resultPanel.transform,
+                "Combo",
+                new Vector2(635f, 188f),
+                new Vector2(160f, 32f),
+                24,
+                Color.white,
+                FontStyle.Normal,
+                TextAnchor.MiddleCenter
+            );
+            maxComboLabel.font = _resultFont;
+            maxComboLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+            maxComboLabel.raycastTarget = false;
 
             // Percentage score inside rounded score box
             _resultRateText = CreateText(
@@ -3586,7 +3649,19 @@ namespace DoubleMouse
                 _resultBgImage.sprite = _resultBgSprite != null ? _resultBgSprite : _softResultBgSprite;
             }
 
-            ApplySongToJacketSlot(_resultJacketSlot, FindSongById(res.SongId) ?? CurrentSong, Color.white);
+            var song = FindSongById(res.SongId) ?? CurrentSong;
+            if (_resultSongTitleText != null)
+            {
+                string songTitle = !string.IsNullOrEmpty(res.SongTitle)
+                    ? res.SongTitle
+                    : (song != null && !string.IsNullOrEmpty(song.title) ? song.title : (res.SongId ?? string.Empty));
+                bool asciiTitle = IsAsciiOnly(songTitle);
+                _resultSongTitleText.text = songTitle;
+                _resultSongTitleText.font = asciiTitle ? _quanticoBoldFont : _uiFont;
+                _resultSongTitleText.fontStyle = (!asciiTitle && !_uiFontIsPreBold) ? FontStyle.Bold : FontStyle.Normal;
+            }
+
+            ApplySongToJacketSlot(_resultJacketSlot, song, Color.white);
             _resultEffectPhase = 0f;
             if (_resultDiffEmblem != null)
             {
@@ -3617,6 +3692,26 @@ namespace DoubleMouse
                 }
             }
 
+            if (_resultClearBadgeImage != null)
+            {
+                bool isAllPerfect = res.TotalNotes > 0
+                    && res.PerfectCount >= res.TotalNotes
+                    && res.GreatCount == 0
+                    && res.GoodCount == 0
+                    && res.MissCount == 0;
+                bool isFullCombo = !isAllPerfect
+                    && res.TotalNotes > 0
+                    && res.MissCount == 0
+                    && (res.PerfectCount + res.GreatCount + res.GoodCount) >= res.TotalNotes;
+                Sprite badgeSprite = isAllPerfect
+                    ? _resultAllPerfectSprite
+                    : (isFullCombo ? _resultFullComboSprite : null);
+                _resultClearBadgeImage.sprite = badgeSprite;
+                _resultClearBadgeImage.enabled = badgeSprite != null;
+            }
+
+            if (_resultMaxComboValueText != null) _resultMaxComboValueText.text = res.MaxCombo.ToString();
+
             if (_resultRateText != null) _resultRateText.text = $"{res.AchievementPercent:0.000}%";
 
             if (_resultPerfectValueText != null) _resultPerfectValueText.text = res.PerfectCount.ToString();
@@ -3626,7 +3721,7 @@ namespace DoubleMouse
 
             RequestAutoRelock(12);
             ApplyMenuCursorLockForScreen(true);
-            StartScreenTransition(ScreenState.Result, FindSongById(res.SongId) ?? CurrentSong, res.Difficulty);
+            StartScreenTransition(ScreenState.Result, song, res.Difficulty);
         }
 
         // =========================================================
