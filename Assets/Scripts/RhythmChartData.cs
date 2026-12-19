@@ -169,6 +169,8 @@ namespace DoubleMouse
         public float previewEnd = -1f;
         public string jacketColorA = "#142878";
         public string jacketColorB = "#E000C8";
+        public float volume = 1.0f;
+        public bool hidden = false;
     }
 
     [Serializable]
