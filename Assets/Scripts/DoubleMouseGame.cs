@@ -189,6 +189,7 @@ namespace DoubleMouse
         private AudioSource _sfxSource;
         private AudioSource _musicSource;
         private AudioSource _previewMusicSource;
+        private float _previewSongVolume = 1f;
         private AudioClip _popClip;
         private AudioClip _finishClip;
 
@@ -227,7 +228,45 @@ namespace DoubleMouse
 
         // Song Select UI & state
         private List<SongMetadata> _songs = new List<SongMetadata>();
+        private readonly List<SongMetadata> _hiddenSongs = new List<SongMetadata>();
+        private const float SecretUnlockHoldDuration = 2.0f;
+        private bool _secretUnlocked;
+        private int _secretInsertedIndex = -1;
+        private bool _lockSecretOnReturnToSelect;
+        private float _secretHoldTimer;
+        private float _secretLockHoldTimer;
+        private string _lastNonHiddenSongId = string.Empty;
         private int _selectedSongIndex = 0;
+
+        private sealed class SecretUnlockBurstItem
+        {
+            public RectTransform Root;
+            public CanvasGroup Group;
+            public RectTransform HeadPivot;
+            public Vector2 Origin;
+            public Vector2 Dir;
+            public float StartDist;
+            public float EndDist;
+            public float Elapsed;
+            public float Duration;
+            public float StartScale;
+            public float PeakScale;
+            public float EndScale;
+            public float SpinRate;
+            public bool IsFlash;
+            public bool IsImplode;
+        }
+
+        private const float SecretUnlockPopDuration = 0.24f;
+        private RectTransform _secretBurstLayer;
+        private readonly List<SecretUnlockBurstItem> _secretUnlockBursts = new List<SecretUnlockBurstItem>();
+        private float _rightJacketUnlockPopTimer;
+        private Sprite _burstStarSprite;
+        private Sprite _burstFatStarSprite;
+        private Sprite _burstCometTailSprite;
+        private Sprite _burstKiteTailSprite;
+        private Sprite _burstThinDiamondSprite;
+        private Sprite _burstGlowSprite;
         private RhythmDifficulty _selectedDifficulty = RhythmDifficulty.Nova;
         private Color _currentSelectBgColor;
         private Color _targetSelectBgColor;
@@ -501,17 +540,62 @@ namespace DoubleMouse
 
         private void ReloadSongList()
         {
-            string prevId = (_songs != null && _selectedSongIndex >= 0 && _selectedSongIndex < _songs.Count)
-                ? _songs[_selectedSongIndex].id
-                : PlayerPrefs.GetString(LastSongIdKey, string.Empty);
+            if (_lockSecretOnReturnToSelect)
+            {
+                _secretUnlocked = false;
+                _secretInsertedIndex = -1;
+                _lockSecretOnReturnToSelect = false;
+                _secretHoldTimer = 0f;
+                _secretLockHoldTimer = 0f;
+            }
 
-            _songs = ChartDatabase.LoadSongs();
-            if (_songs == null || _songs.Count == 0)
+            string prevId = string.Empty;
+            if (_songs != null && _selectedSongIndex >= 0 && _selectedSongIndex < _songs.Count)
+            {
+                var cur = _songs[_selectedSongIndex];
+                if (cur != null && (!cur.hidden || _secretUnlocked))
+                {
+                    prevId = cur.id;
+                }
+            }
+            if (string.IsNullOrEmpty(prevId))
+            {
+                prevId = !string.IsNullOrEmpty(_lastNonHiddenSongId)
+                    ? _lastNonHiddenSongId
+                    : PlayerPrefs.GetString(LastSongIdKey, string.Empty);
+            }
+
+            var allSongs = ChartDatabase.LoadSongs();
+            _songs = new List<SongMetadata>();
+            _hiddenSongs.Clear();
+            if (allSongs != null)
+            {
+                for (int i = 0; i < allSongs.Count; i++)
+                {
+                    var s = allSongs[i];
+                    if (s == null) continue;
+                    if (s.hidden)
+                    {
+                        _hiddenSongs.Add(s);
+                    }
+                    else
+                    {
+                        _songs.Add(s);
+                    }
+                }
+            }
+            if (_songs.Count == 0)
             {
                 _songs = new List<SongMetadata>
                 {
                     new SongMetadata { id = "pikaMusic", title = "ティルリア", audioFile = "pikaMusic.wav", bpm = 136.0f, beatOffset = 0.0f, duration = 105.509f, jacketColorA = "#5AB2FF", jacketColorB = "#1CF200" }
                 };
+            }
+
+            if (_secretUnlocked && _hiddenSongs.Count > 0)
+            {
+                int insertAt = Mathf.Clamp(_secretInsertedIndex, 0, _songs.Count);
+                _songs.InsertRange(insertAt, _hiddenSongs);
             }
 
             _selectedSongIndex = 0;
@@ -526,6 +610,627 @@ namespace DoubleMouse
                     }
                 }
             }
+
+            if (CurrentSong != null && !CurrentSong.hidden)
+            {
+                _lastNonHiddenSongId = CurrentSong.id;
+            }
+        }
+
+        private void UnlockSecretSongs()
+        {
+            if (_secretUnlocked || _hiddenSongs.Count == 0 || _songs == null || _songs.Count == 0) return;
+
+            int curIdx = Mathf.Clamp(_selectedSongIndex, 0, _songs.Count - 1);
+            int insertIdx = curIdx + 1;
+            _songs.InsertRange(insertIdx, _hiddenSongs);
+            _secretUnlocked = true;
+            _secretInsertedIndex = insertIdx;
+            _secretHoldTimer = 0f;
+            _secretLockHoldTimer = 0f;
+
+            PlayClickSfx();
+            RefreshSongSelectVisuals(false);
+            Vector2 spawnPos = _rightJacketRoot != null ? _rightJacketRoot.anchoredPosition : new Vector2(CarouselSideX, CarouselY);
+            SpawnSecretUnlockEffect(spawnPos, _selectedDifficulty);
+            _rightJacketUnlockPopTimer = SecretUnlockPopDuration;
+        }
+
+        private void LockSecretSongs()
+        {
+            if (!_secretUnlocked || _songs == null || _songs.Count == 0) return;
+
+            int count = _songs.Count;
+            int curIdx = Mathf.Clamp(_selectedSongIndex, 0, count - 1);
+            int prevIdx = (curIdx - 1 + count) % count;
+            int nextIdx = (curIdx + 1) % count;
+            bool wasOnHidden = _songs[curIdx] != null && _songs[curIdx].hidden;
+
+            Vector2 vanishOrigin;
+            if (wasOnHidden)
+            {
+                vanishOrigin = _centerJacketRoot != null ? _centerJacketRoot.anchoredPosition : new Vector2(0f, CarouselY);
+            }
+            else if (_songs[nextIdx] != null && _songs[nextIdx].hidden)
+            {
+                vanishOrigin = _rightJacketRoot != null ? _rightJacketRoot.anchoredPosition : new Vector2(CarouselSideX, CarouselY);
+            }
+            else if (_songs[prevIdx] != null && _songs[prevIdx].hidden)
+            {
+                vanishOrigin = _leftJacketRoot != null ? _leftJacketRoot.anchoredPosition : new Vector2(-CarouselSideX, CarouselY);
+            }
+            else
+            {
+                vanishOrigin = _rightJacketRoot != null ? _rightJacketRoot.anchoredPosition : new Vector2(CarouselSideX, CarouselY);
+            }
+
+            string targetSongId = string.Empty;
+            if (wasOnHidden)
+            {
+                for (int step = 1; step < count; step++)
+                {
+                    int idx = (curIdx - step + count) % count;
+                    if (_songs[idx] != null && !_songs[idx].hidden)
+                    {
+                        targetSongId = _songs[idx].id;
+                        break;
+                    }
+                }
+            }
+            else if (_songs[curIdx] != null)
+            {
+                targetSongId = _songs[curIdx].id;
+            }
+
+            _secretUnlocked = false;
+            _secretInsertedIndex = -1;
+            _lockSecretOnReturnToSelect = false;
+            _secretHoldTimer = 0f;
+            _secretLockHoldTimer = 0f;
+            _rightJacketUnlockPopTimer = 0f;
+
+            _songs.RemoveAll(s => s == null || s.hidden);
+            if (_songs.Count == 0)
+            {
+                ReloadSongList();
+            }
+
+            _selectedSongIndex = 0;
+            if (!string.IsNullOrEmpty(targetSongId))
+            {
+                for (int i = 0; i < _songs.Count; i++)
+                {
+                    if (_songs[i].id == targetSongId)
+                    {
+                        _selectedSongIndex = i;
+                        break;
+                    }
+                }
+            }
+
+            if (CurrentSong != null && !CurrentSong.hidden)
+            {
+                _lastNonHiddenSongId = CurrentSong.id;
+                PlayerPrefs.SetString(LastSongIdKey, CurrentSong.id);
+            }
+
+            if (_popClip != null && _sfxSource != null)
+            {
+                _sfxSource.pitch = 0.78f;
+                _sfxSource.PlayOneShot(_popClip, 0.7f);
+            }
+
+            RefreshSongSelectVisuals(false);
+            _carouselSlideDir = 0;
+            ResetCarouselToRest();
+            if (wasOnHidden)
+            {
+                _carouselPopAnim = 0.90f;
+                BeginSongPreview(CurrentSong, PreviewSwitchSilence);
+            }
+
+            SpawnSecretVanishEffect(vanishOrigin, _selectedDifficulty);
+        }
+
+        private static void GetDifficultyBurstColors(RhythmDifficulty diff, out Color glowCol, out Color coreCol, out Color hotCol)
+        {
+            switch (diff)
+            {
+                case RhythmDifficulty.Stardust:
+                    glowCol = new Color32(0, 235, 255, 174);
+                    coreCol = new Color32(125, 245, 255, 255);
+                    hotCol = new Color32(240, 252, 255, 245);
+                    break;
+                case RhythmDifficulty.Comet:
+                    glowCol = new Color32(255, 245, 80, 174);
+                    coreCol = new Color32(255, 252, 165, 255);
+                    hotCol = new Color32(255, 255, 238, 245);
+                    break;
+                case RhythmDifficulty.Meteor:
+                    glowCol = new Color32(255, 75, 85, 189);
+                    coreCol = new Color32(255, 150, 150, 255);
+                    hotCol = new Color32(255, 238, 238, 245);
+                    break;
+                default:
+                    glowCol = new Color32(255, 80, 255, 189);
+                    coreCol = new Color32(255, 170, 255, 255);
+                    hotCol = new Color32(255, 242, 255, 245);
+                    break;
+            }
+        }
+
+        private void EnsureSecretBurstSprites()
+        {
+            if (_burstStarSprite == null) _burstStarSprite = ProceduralSprites.CreateFourPointStarSprite(256, 0.25f);
+            if (_burstFatStarSprite == null) _burstFatStarSprite = ProceduralSprites.CreateFourPointStarSprite(512, 0.40f);
+            if (_burstCometTailSprite == null) _burstCometTailSprite = ProceduralSprites.CreateCometTailSprite(256, 32);
+            if (_burstKiteTailSprite == null) _burstKiteTailSprite = ProceduralSprites.CreateKiteTailSprite(256, 64);
+            if (_burstThinDiamondSprite == null) _burstThinDiamondSprite = ProceduralSprites.CreateThinDiamondSprite(128, 32);
+            if (_burstGlowSprite == null) _burstGlowSprite = CreateRadialGlowSprite(128);
+        }
+
+        private static Sprite CreateRadialGlowSprite(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                float dy = (y + 0.5f) / size - 0.5f;
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f) / size - 0.5f;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy) * 2f;
+                    float a = Mathf.Pow(Mathf.Clamp01(1f - dist), 2.2f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        private void SpawnSecretUnlockEffect(Vector2 origin, RhythmDifficulty diff)
+        {
+            if (_secretBurstLayer == null) return;
+            EnsureSecretBurstSprites();
+            ClearSecretUnlockEffects();
+
+            GetDifficultyBurstColors(diff, out Color glowCol, out Color coreCol, out Color hotCol);
+
+            // Central luminous radial flash
+            var flashRoot = new GameObject("UnlockFlash").AddComponent<RectTransform>();
+            flashRoot.transform.SetParent(_secretBurstLayer, false);
+            flashRoot.anchoredPosition = origin;
+            flashRoot.sizeDelta = new Vector2(360f, 360f);
+            var flashGroup = flashRoot.gameObject.AddComponent<CanvasGroup>();
+            flashGroup.blocksRaycasts = false;
+            flashGroup.interactable = false;
+            var flashGlow = CreateImage("Glow", flashRoot, _burstGlowSprite, glowCol);
+            flashGlow.rectTransform.sizeDelta = new Vector2(360f, 360f);
+            flashGlow.raycastTarget = false;
+            var flashInner = CreateImage("InnerGlow", flashRoot, _burstGlowSprite, hotCol);
+            flashInner.rectTransform.sizeDelta = new Vector2(180f, 180f);
+            flashInner.raycastTarget = false;
+
+            if (diff == RhythmDifficulty.Nova)
+            {
+                var novaA = CreateImage("NovaFlashA", flashRoot, _burstFatStarSprite, new Color(coreCol.r, coreCol.g, coreCol.b, 0.92f));
+                novaA.rectTransform.sizeDelta = new Vector2(320f, 320f);
+                novaA.raycastTarget = false;
+                var novaB = CreateImage("NovaFlashB", flashRoot, _burstFatStarSprite, new Color(coreCol.r, coreCol.g, coreCol.b, 0.92f));
+                novaB.rectTransform.sizeDelta = new Vector2(320f, 320f);
+                novaB.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                novaB.raycastTarget = false;
+            }
+
+            _secretUnlockBursts.Add(new SecretUnlockBurstItem
+            {
+                Root = flashRoot,
+                Group = flashGroup,
+                Origin = origin,
+                Dir = Vector2.zero,
+                StartDist = 0f,
+                EndDist = 0f,
+                Elapsed = 0f,
+                Duration = 0.26f,
+                StartScale = 0.45f,
+                PeakScale = 1.45f,
+                EndScale = 1.45f,
+                SpinRate = 0f,
+                IsFlash = true,
+                IsImplode = false
+            });
+
+            // 4-directional diagonal burst
+            float[] angles = { 45f, 135f, 225f, 315f };
+            for (int i = 0; i < angles.Length; i++)
+            {
+                float angleDeg = angles[i];
+                float rad = angleDeg * Mathf.Deg2Rad;
+                Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
+
+                var root = new GameObject($"UnlockBurst_{i}").AddComponent<RectTransform>();
+                root.transform.SetParent(_secretBurstLayer, false);
+                root.anchoredPosition = origin + dir * 10f;
+                root.sizeDelta = new Vector2(128f, 128f);
+                var group = root.gameObject.AddComponent<CanvasGroup>();
+                group.blocksRaycasts = false;
+                group.interactable = false;
+
+                bool useMeteorStyle = (diff == RhythmDifficulty.Meteor) || (diff == RhythmDifficulty.Nova && i % 2 == 0);
+                bool useCometStyle = (diff == RhythmDifficulty.Comet) || (diff == RhythmDifficulty.Nova && i % 2 == 1);
+
+                if (useMeteorStyle)
+                {
+                    var tailHalo = CreateImage("KiteTailHalo", root, _burstKiteTailSprite, new Color(glowCol.r, glowCol.g, glowCol.b, 0.72f));
+                    tailHalo.rectTransform.pivot = new Vector2(0f, 0.5f);
+                    tailHalo.rectTransform.anchoredPosition = Vector2.zero;
+                    tailHalo.rectTransform.sizeDelta = new Vector2(195f, 36f);
+                    tailHalo.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angleDeg + 180f);
+                    tailHalo.raycastTarget = false;
+
+                    var tailCore = CreateImage("KiteTailCore", root, _burstKiteTailSprite, new Color(coreCol.r, coreCol.g, coreCol.b, 0.96f));
+                    tailCore.rectTransform.pivot = new Vector2(0f, 0.5f);
+                    tailCore.rectTransform.anchoredPosition = Vector2.zero;
+                    tailCore.rectTransform.sizeDelta = new Vector2(185f, 20f);
+                    tailCore.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angleDeg + 180f);
+                    tailCore.raycastTarget = false;
+                }
+                else if (useCometStyle)
+                {
+                    var tailHalo = CreateImage("CometTailHalo", root, _burstCometTailSprite, new Color(glowCol.r, glowCol.g, glowCol.b, 0.75f));
+                    tailHalo.rectTransform.pivot = new Vector2(0f, 0.5f);
+                    tailHalo.rectTransform.anchoredPosition = Vector2.zero;
+                    tailHalo.rectTransform.sizeDelta = new Vector2(170f, 14f);
+                    tailHalo.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angleDeg + 180f);
+                    tailHalo.raycastTarget = false;
+
+                    var tailCore = CreateImage("CometTailCore", root, _burstCometTailSprite, new Color(hotCol.r, hotCol.g, hotCol.b, 0.96f));
+                    tailCore.rectTransform.pivot = new Vector2(0f, 0.5f);
+                    tailCore.rectTransform.anchoredPosition = Vector2.zero;
+                    tailCore.rectTransform.sizeDelta = new Vector2(165f, 8f);
+                    tailCore.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angleDeg + 180f);
+                    tailCore.raycastTarget = false;
+                }
+
+                float headSize = useMeteorStyle ? 112f : (useCometStyle ? 94f : 96f);
+                var halo = CreateImage("HeadHalo", root, _burstGlowSprite, glowCol);
+                halo.rectTransform.sizeDelta = new Vector2(headSize * 1.9f, headSize * 1.9f);
+                halo.raycastTarget = false;
+
+                var headPivot = new GameObject("HeadPivot").AddComponent<RectTransform>();
+                headPivot.transform.SetParent(root, false);
+                headPivot.sizeDelta = new Vector2(headSize, headSize);
+
+                if (useMeteorStyle)
+                {
+                    var mainStar = CreateImage("MainStar", headPivot, _burstStarSprite, coreCol);
+                    mainStar.rectTransform.sizeDelta = new Vector2(headSize, headSize);
+                    mainStar.raycastTarget = false;
+
+                    float spikeRadius = headSize * 0.44f;
+                    float spikeLen = headSize * 0.40f;
+                    float spikeWid = headSize * 0.105f;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float deg = 45f + k * 90f;
+                        float srad = deg * Mathf.Deg2Rad;
+                        var spike = CreateImage($"DiagSpike_{k}", headPivot, _burstThinDiamondSprite, coreCol);
+                        spike.rectTransform.anchoredPosition = new Vector2(Mathf.Cos(srad), Mathf.Sin(srad)) * spikeRadius;
+                        spike.rectTransform.sizeDelta = new Vector2(spikeLen, spikeWid);
+                        spike.rectTransform.localRotation = Quaternion.Euler(0f, 0f, deg);
+                        spike.raycastTarget = false;
+                    }
+
+                    var innerStar = CreateImage("HotStar", headPivot, _burstStarSprite, hotCol);
+                    innerStar.rectTransform.sizeDelta = new Vector2(headSize * 0.56f, headSize * 0.56f);
+                    innerStar.raycastTarget = false;
+                }
+                else
+                {
+                    var mainStar = CreateImage("MainStar", headPivot, _burstStarSprite, coreCol);
+                    mainStar.rectTransform.sizeDelta = new Vector2(headSize, headSize);
+                    mainStar.raycastTarget = false;
+
+                    var innerStar = CreateImage("HotStar", headPivot, _burstStarSprite, hotCol);
+                    innerStar.rectTransform.sizeDelta = new Vector2(headSize * 0.56f, headSize * 0.56f);
+                    innerStar.raycastTarget = false;
+
+                    if (useCometStyle)
+                    {
+                        headPivot.localRotation = Quaternion.Euler(0f, 0f, angleDeg - 45f);
+                    }
+                }
+
+                _secretUnlockBursts.Add(new SecretUnlockBurstItem
+                {
+                    Root = root,
+                    Group = group,
+                    HeadPivot = headPivot,
+                    Origin = origin,
+                    Dir = dir,
+                    StartDist = 10f,
+                    EndDist = 275f,
+                    Elapsed = 0f,
+                    Duration = 0.46f,
+                    StartScale = 0.55f,
+                    PeakScale = 1.15f,
+                    EndScale = 0.72f,
+                    SpinRate = useMeteorStyle ? -180f : (useCometStyle ? -90f : -120f),
+                    IsFlash = false,
+                    IsImplode = false
+                });
+            }
+        }
+
+        private void SpawnSecretVanishEffect(Vector2 origin, RhythmDifficulty diff)
+        {
+            if (_secretBurstLayer == null) return;
+            EnsureSecretBurstSprites();
+            ClearSecretUnlockEffects();
+
+            GetDifficultyBurstColors(diff, out Color glowCol, out Color coreCol, out Color hotCol);
+
+            // Collapsing central luminous radial flash
+            var flashRoot = new GameObject("VanishFlash").AddComponent<RectTransform>();
+            flashRoot.transform.SetParent(_secretBurstLayer, false);
+            flashRoot.anchoredPosition = origin;
+            flashRoot.sizeDelta = new Vector2(360f, 360f);
+            var flashGroup = flashRoot.gameObject.AddComponent<CanvasGroup>();
+            flashGroup.blocksRaycasts = false;
+            flashGroup.interactable = false;
+            flashGroup.alpha = 0f;
+            var flashGlow = CreateImage("Glow", flashRoot, _burstGlowSprite, glowCol);
+            flashGlow.rectTransform.sizeDelta = new Vector2(360f, 360f);
+            flashGlow.raycastTarget = false;
+            var flashInner = CreateImage("InnerGlow", flashRoot, _burstGlowSprite, hotCol);
+            flashInner.rectTransform.sizeDelta = new Vector2(180f, 180f);
+            flashInner.raycastTarget = false;
+
+            if (diff == RhythmDifficulty.Nova)
+            {
+                var novaA = CreateImage("NovaFlashA", flashRoot, _burstFatStarSprite, new Color(coreCol.r, coreCol.g, coreCol.b, 0.92f));
+                novaA.rectTransform.sizeDelta = new Vector2(320f, 320f);
+                novaA.raycastTarget = false;
+                var novaB = CreateImage("NovaFlashB", flashRoot, _burstFatStarSprite, new Color(coreCol.r, coreCol.g, coreCol.b, 0.92f));
+                novaB.rectTransform.sizeDelta = new Vector2(320f, 320f);
+                novaB.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                novaB.raycastTarget = false;
+            }
+
+            _secretUnlockBursts.Add(new SecretUnlockBurstItem
+            {
+                Root = flashRoot,
+                Group = flashGroup,
+                Origin = origin,
+                Dir = Vector2.zero,
+                StartDist = 0f,
+                EndDist = 0f,
+                Elapsed = 0f,
+                Duration = 0.30f,
+                StartScale = 1.25f,
+                PeakScale = 1.25f,
+                EndScale = 0.12f,
+                SpinRate = 0f,
+                IsFlash = true,
+                IsImplode = true
+            });
+
+            // 4-directional inward imploding burst
+            float[] angles = { 45f, 135f, 225f, 315f };
+            for (int i = 0; i < angles.Length; i++)
+            {
+                float angleDeg = angles[i];
+                float rad = angleDeg * Mathf.Deg2Rad;
+                Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
+
+                var root = new GameObject($"VanishBurst_{i}").AddComponent<RectTransform>();
+                root.transform.SetParent(_secretBurstLayer, false);
+                root.anchoredPosition = origin + dir * 235f;
+                root.sizeDelta = new Vector2(128f, 128f);
+                var group = root.gameObject.AddComponent<CanvasGroup>();
+                group.blocksRaycasts = false;
+                group.interactable = false;
+                group.alpha = 0f;
+
+                bool useMeteorStyle = (diff == RhythmDifficulty.Meteor) || (diff == RhythmDifficulty.Nova && i % 2 == 0);
+                bool useCometStyle = (diff == RhythmDifficulty.Comet) || (diff == RhythmDifficulty.Nova && i % 2 == 1);
+
+                if (useMeteorStyle)
+                {
+                    var tailHalo = CreateImage("KiteTailHalo", root, _burstKiteTailSprite, new Color(glowCol.r, glowCol.g, glowCol.b, 0.72f));
+                    tailHalo.rectTransform.pivot = new Vector2(0f, 0.5f);
+                    tailHalo.rectTransform.anchoredPosition = Vector2.zero;
+                    tailHalo.rectTransform.sizeDelta = new Vector2(195f, 36f);
+                    tailHalo.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
+                    tailHalo.raycastTarget = false;
+
+                    var tailCore = CreateImage("KiteTailCore", root, _burstKiteTailSprite, new Color(coreCol.r, coreCol.g, coreCol.b, 0.96f));
+                    tailCore.rectTransform.pivot = new Vector2(0f, 0.5f);
+                    tailCore.rectTransform.anchoredPosition = Vector2.zero;
+                    tailCore.rectTransform.sizeDelta = new Vector2(185f, 20f);
+                    tailCore.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
+                    tailCore.raycastTarget = false;
+                }
+                else if (useCometStyle)
+                {
+                    var tailHalo = CreateImage("CometTailHalo", root, _burstCometTailSprite, new Color(glowCol.r, glowCol.g, glowCol.b, 0.75f));
+                    tailHalo.rectTransform.pivot = new Vector2(0f, 0.5f);
+                    tailHalo.rectTransform.anchoredPosition = Vector2.zero;
+                    tailHalo.rectTransform.sizeDelta = new Vector2(170f, 14f);
+                    tailHalo.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
+                    tailHalo.raycastTarget = false;
+
+                    var tailCore = CreateImage("CometTailCore", root, _burstCometTailSprite, new Color(hotCol.r, hotCol.g, hotCol.b, 0.96f));
+                    tailCore.rectTransform.pivot = new Vector2(0f, 0.5f);
+                    tailCore.rectTransform.anchoredPosition = Vector2.zero;
+                    tailCore.rectTransform.sizeDelta = new Vector2(165f, 8f);
+                    tailCore.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
+                    tailCore.raycastTarget = false;
+                }
+
+                float headSize = useMeteorStyle ? 112f : (useCometStyle ? 94f : 96f);
+                var halo = CreateImage("HeadHalo", root, _burstGlowSprite, glowCol);
+                halo.rectTransform.sizeDelta = new Vector2(headSize * 1.9f, headSize * 1.9f);
+                halo.raycastTarget = false;
+
+                var headPivot = new GameObject("HeadPivot").AddComponent<RectTransform>();
+                headPivot.transform.SetParent(root, false);
+                headPivot.sizeDelta = new Vector2(headSize, headSize);
+
+                if (useMeteorStyle)
+                {
+                    var mainStar = CreateImage("MainStar", headPivot, _burstStarSprite, coreCol);
+                    mainStar.rectTransform.sizeDelta = new Vector2(headSize, headSize);
+                    mainStar.raycastTarget = false;
+
+                    float spikeRadius = headSize * 0.44f;
+                    float spikeLen = headSize * 0.40f;
+                    float spikeWid = headSize * 0.105f;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float deg = 45f + k * 90f;
+                        float srad = deg * Mathf.Deg2Rad;
+                        var spike = CreateImage($"DiagSpike_{k}", headPivot, _burstThinDiamondSprite, coreCol);
+                        spike.rectTransform.anchoredPosition = new Vector2(Mathf.Cos(srad), Mathf.Sin(srad)) * spikeRadius;
+                        spike.rectTransform.sizeDelta = new Vector2(spikeLen, spikeWid);
+                        spike.rectTransform.localRotation = Quaternion.Euler(0f, 0f, deg);
+                        spike.raycastTarget = false;
+                    }
+
+                    var innerStar = CreateImage("HotStar", headPivot, _burstStarSprite, hotCol);
+                    innerStar.rectTransform.sizeDelta = new Vector2(headSize * 0.56f, headSize * 0.56f);
+                    innerStar.raycastTarget = false;
+                }
+                else
+                {
+                    var mainStar = CreateImage("MainStar", headPivot, _burstStarSprite, coreCol);
+                    mainStar.rectTransform.sizeDelta = new Vector2(headSize, headSize);
+                    mainStar.raycastTarget = false;
+
+                    var innerStar = CreateImage("HotStar", headPivot, _burstStarSprite, hotCol);
+                    innerStar.rectTransform.sizeDelta = new Vector2(headSize * 0.56f, headSize * 0.56f);
+                    innerStar.raycastTarget = false;
+
+                    if (useCometStyle)
+                    {
+                        headPivot.localRotation = Quaternion.Euler(0f, 0f, angleDeg + 135f);
+                    }
+                }
+
+                _secretUnlockBursts.Add(new SecretUnlockBurstItem
+                {
+                    Root = root,
+                    Group = group,
+                    HeadPivot = headPivot,
+                    Origin = origin,
+                    Dir = dir,
+                    StartDist = 235f,
+                    EndDist = 0f,
+                    Elapsed = 0f,
+                    Duration = 0.38f,
+                    StartScale = 0.95f,
+                    PeakScale = 0.95f,
+                    EndScale = 0.15f,
+                    SpinRate = useMeteorStyle ? 180f : (useCometStyle ? 90f : 120f),
+                    IsFlash = false,
+                    IsImplode = true
+                });
+            }
+        }
+
+        private void UpdateSecretUnlockEffects(float dt)
+        {
+            if (_secretUnlockBursts.Count == 0) return;
+
+            for (int i = _secretUnlockBursts.Count - 1; i >= 0; i--)
+            {
+                var item = _secretUnlockBursts[i];
+                item.Elapsed += dt;
+                float t = Mathf.Clamp01(item.Elapsed / Mathf.Max(0.01f, item.Duration));
+                if (t >= 1f)
+                {
+                    if (item.Root != null) Destroy(item.Root.gameObject);
+                    _secretUnlockBursts.RemoveAt(i);
+                    continue;
+                }
+
+                if (item.IsFlash)
+                {
+                    if (item.IsImplode)
+                    {
+                        float easeIn = t * t;
+                        float scale = Mathf.Lerp(item.StartScale, item.EndScale, easeIn);
+                        item.Root.localScale = Vector3.one * scale;
+                        float alpha = t < 0.18f
+                            ? t / 0.18f
+                            : (t < 0.55f ? 1f : Mathf.Pow(1f - (t - 0.55f) / 0.45f, 1.8f));
+                        item.Group.alpha = alpha;
+                    }
+                    else
+                    {
+                        float easeOut = 1f - Mathf.Pow(1f - t, 3f);
+                        float scale = Mathf.Lerp(item.StartScale, item.PeakScale, easeOut);
+                        item.Root.localScale = Vector3.one * scale;
+                        item.Group.alpha = Mathf.Pow(1f - t, 1.8f);
+                    }
+                }
+                else
+                {
+                    if (item.IsImplode)
+                    {
+                        float easeIn = t * t;
+                        item.Root.anchoredPosition = item.Origin + item.Dir * Mathf.Lerp(item.StartDist, item.EndDist, easeIn);
+                        float scale = Mathf.Lerp(item.StartScale, item.EndScale, easeIn);
+                        item.Root.localScale = Vector3.one * scale;
+
+                        float alpha = t < 0.18f
+                            ? t / 0.18f
+                            : (t < 0.62f ? 1f : Mathf.Pow(1f - (t - 0.62f) / 0.38f, 1.8f));
+                        item.Group.alpha = alpha;
+                    }
+                    else
+                    {
+                        float easeOut = 1f - Mathf.Pow(1f - t, 3f);
+                        item.Root.anchoredPosition = item.Origin + item.Dir * Mathf.Lerp(item.StartDist, item.EndDist, easeOut);
+
+                        float scale;
+                        if (t < 0.20f)
+                        {
+                            float p = t / 0.20f;
+                            scale = Mathf.Lerp(item.StartScale, item.PeakScale, 1f - Mathf.Pow(1f - p, 2f));
+                        }
+                        else
+                        {
+                            float p = (t - 0.20f) / 0.80f;
+                            scale = Mathf.Lerp(item.PeakScale, item.EndScale, p);
+                        }
+                        item.Root.localScale = Vector3.one * scale;
+
+                        float alpha = t < 0.42f ? 1f : Mathf.Pow(1f - (t - 0.42f) / 0.58f, 1.8f);
+                        item.Group.alpha = alpha;
+                    }
+
+                    if (item.HeadPivot != null && Mathf.Abs(item.SpinRate) > 0.01f)
+                    {
+                        item.HeadPivot.localRotation = Quaternion.Euler(0f, 0f, item.HeadPivot.localRotation.eulerAngles.z + item.SpinRate * dt);
+                    }
+                }
+            }
+        }
+
+        private void ClearSecretUnlockEffects()
+        {
+            for (int i = 0; i < _secretUnlockBursts.Count; i++)
+            {
+                if (_secretUnlockBursts[i].Root != null)
+                {
+                    Destroy(_secretUnlockBursts[i].Root.gameObject);
+                }
+            }
+            _secretUnlockBursts.Clear();
         }
 
         private SongMetadata CurrentSong => (_songs != null && _songs.Count > 0)
@@ -1196,6 +1901,24 @@ namespace DoubleMouse
 #endif
         }
 
+        private static bool IsSecretUnlockKeysHeld()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Keyboard.current != null && Keyboard.current.sKey.isPressed && Keyboard.current.aKey.isPressed;
+#else
+            return Input.GetKey(KeyCode.S) && Input.GetKey(KeyCode.A);
+#endif
+        }
+
+        private static bool IsSecretLockKeyHeld()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Keyboard.current != null && Keyboard.current.dKey.isPressed;
+#else
+            return Input.GetKey(KeyCode.D);
+#endif
+        }
+
         private void EnsureEventSystem()
         {
             var existing = FindAnyObjectByType<EventSystem>();
@@ -1584,6 +2307,11 @@ namespace DoubleMouse
             _centerJacketRoot = _centerJacketSlot.Root;
             _centerJacketGroup = _centerJacketRoot.gameObject.AddComponent<CanvasGroup>();
 
+            var burstLayerGo = new GameObject("SecretUnlockBurstLayer");
+            burstLayerGo.transform.SetParent(_songSelectPanel.transform, false);
+            _secretBurstLayer = burstLayerGo.AddComponent<RectTransform>();
+            StretchFull(_secretBurstLayer);
+
             var songPrevArrow = CreateIconButton(
                 "SongPrevArrow",
                 _songSelectPanel.transform,
@@ -1952,8 +2680,9 @@ namespace DoubleMouse
             _selectedSongIndex = (_selectedSongIndex + delta) % oldCount;
             if (_selectedSongIndex < 0) _selectedSongIndex += oldCount;
 
-            if (CurrentSong != null)
+            if (CurrentSong != null && !CurrentSong.hidden)
             {
+                _lastNonHiddenSongId = CurrentSong.id;
                 PlayerPrefs.SetString(LastSongIdKey, CurrentSong.id);
             }
             PlayClickSfx();
@@ -2088,6 +2817,68 @@ namespace DoubleMouse
             {
                 UpdateJacketFrameAnim(_outgoingJacketSlot);
             }
+
+            if (_modal == ModalType.None && _transitionPhase == TransitionPhase.None)
+            {
+                if (!_secretUnlocked && _hiddenSongs.Count > 0)
+                {
+                    _secretLockHoldTimer = 0f;
+                    if (IsSecretUnlockKeysHeld())
+                    {
+                        _secretHoldTimer += Time.unscaledDeltaTime;
+                        if (_secretHoldTimer >= SecretUnlockHoldDuration)
+                        {
+                            UnlockSecretSongs();
+                        }
+                    }
+                    else
+                    {
+                        _secretHoldTimer = 0f;
+                    }
+                }
+                else if (_secretUnlocked)
+                {
+                    _secretHoldTimer = 0f;
+                    if (IsSecretLockKeyHeld())
+                    {
+                        _secretLockHoldTimer += Time.unscaledDeltaTime;
+                        if (_secretLockHoldTimer >= SecretUnlockHoldDuration)
+                        {
+                            LockSecretSongs();
+                        }
+                    }
+                    else
+                    {
+                        _secretLockHoldTimer = 0f;
+                    }
+                }
+                else
+                {
+                    _secretHoldTimer = 0f;
+                    _secretLockHoldTimer = 0f;
+                }
+            }
+            else
+            {
+                _secretHoldTimer = 0f;
+                _secretLockHoldTimer = 0f;
+            }
+
+            if (_rightJacketUnlockPopTimer > 0f && _carouselSlideDir == 0 && _rightJacketRoot != null)
+            {
+                _rightJacketUnlockPopTimer = Mathf.Max(0f, _rightJacketUnlockPopTimer - Time.unscaledDeltaTime);
+                float p = 1f - (_rightJacketUnlockPopTimer / SecretUnlockPopDuration);
+                float mult = p < 0.45f
+                    ? Mathf.Lerp(0.78f, 1.06f, Mathf.SmoothStep(0f, 1f, p / 0.45f))
+                    : Mathf.Lerp(1.06f, 1.0f, Mathf.SmoothStep(0f, 1f, (p - 0.45f) / 0.55f));
+                _rightJacketRoot.localScale = Vector3.one * (CarouselSideScale * mult);
+            }
+            else if (_rightJacketUnlockPopTimer > 0f && _carouselSlideDir != 0)
+            {
+                _rightJacketUnlockPopTimer = 0f;
+            }
+
+            UpdateSecretUnlockEffects(Time.unscaledDeltaTime);
 
             if (_selectPermWarningBox != null)
             {
@@ -2773,10 +3564,17 @@ namespace DoubleMouse
 
         private SongMetadata FindSongById(string songId)
         {
-            if (_songs == null || string.IsNullOrEmpty(songId)) return null;
-            for (int i = 0; i < _songs.Count; i++)
+            if (string.IsNullOrEmpty(songId)) return null;
+            if (_songs != null)
             {
-                if (_songs[i].id == songId) return _songs[i];
+                for (int i = 0; i < _songs.Count; i++)
+                {
+                    if (_songs[i].id == songId) return _songs[i];
+                }
+            }
+            for (int i = 0; i < _hiddenSongs.Count; i++)
+            {
+                if (_hiddenSongs[i].id == songId) return _hiddenSongs[i];
             }
             return null;
         }
@@ -2982,6 +3780,10 @@ namespace DoubleMouse
 
             if (next != ScreenState.SongSelect)
             {
+                _secretHoldTimer = 0f;
+                _secretLockHoldTimer = 0f;
+                _rightJacketUnlockPopTimer = 0f;
+                ClearSecretUnlockEffects();
                 FadeOutSongPreview();
             }
 
@@ -3006,6 +3808,10 @@ namespace DoubleMouse
             }
             else if (next == ScreenState.Playing)
             {
+                if (_secretUnlocked)
+                {
+                    _lockSecretOnReturnToSelect = true;
+                }
                 bool waitForTransition = _transitionPhase != TransitionPhase.None;
                 _rhythmController?.StartGame(CurrentSong, _selectedDifficulty, _rhythmApproachSpeed, waitForTransition);
             }
@@ -3043,6 +3849,7 @@ namespace DoubleMouse
             }
 
             _previewSong = song;
+            _previewSongVolume = (song != null && song.volume > 0f) ? Mathf.Clamp(song.volume, 0.05f, 1.5f) : 1f;
             _previewDelayTimer = Mathf.Max(0f, silenceDelaySec);
             PreparePreviewClip();
             if (_previewClip == null)
@@ -3174,7 +3981,7 @@ namespace DoubleMouse
 
                 float fadeIn = Mathf.Clamp01((curTime - _previewStartSec) / PreviewLoopFadeIn);
                 float fadeOut = Mathf.Clamp01((_previewEndSec - curTime) / PreviewLoopFadeOut);
-                _previewMusicSource.volume = PreviewMaxVolume * Mathf.Min(fadeIn, fadeOut);
+                _previewMusicSource.volume = PreviewMaxVolume * _previewSongVolume * Mathf.Min(fadeIn, fadeOut);
             }
         }
 

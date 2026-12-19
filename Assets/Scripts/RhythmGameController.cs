@@ -679,6 +679,7 @@ namespace DoubleMouse
             _musicSource.Stop();
             _musicSource.clip = _songClip;
             _musicSource.loop = false;
+            _musicSource.volume = (song != null && song.volume > 0f) ? Mathf.Clamp(song.volume, 0.05f, 1.5f) : 1f;
             if (_songClip != null && _songClip.loadState == AudioDataLoadState.Unloaded)
             {
                 _songClip.LoadAudioData();

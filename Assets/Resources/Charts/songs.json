@@ -23,6 +23,20 @@
       "previewEnd": 61.091,
       "jacketColorA": "#00325D",
       "jacketColorB": "#FF8CE2"
+    },
+    {
+      "id": "0xBIT",
+      "title": "0xBIT",
+      "audioFile": "0xBIT.wav",
+      "bpm": 150.0,
+      "beatOffset": 0.0,
+      "duration": 98.6,
+      "previewStart": 0.0,
+      "previewEnd": 20.0,
+      "volume": 0.52,
+      "jacketColorA": "#142878",
+      "jacketColorB": "#E000C8",
+      "hidden": true
     }
   ]
 }
