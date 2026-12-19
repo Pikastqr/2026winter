@@ -304,6 +304,8 @@ namespace DoubleMouse
         private RhythmResultData _pendingFinishResult;
         private bool _songSilentTimeComputed;
         private float _songSilentFinishTime;
+        private float _bgmVolumeScale = 1f;
+        private float _seVolumeScale = 1f;
         private bool _finishShowStars;
         private bool _finishShowFcRays;
         private bool _finishShowApStreaks;
@@ -679,7 +681,8 @@ namespace DoubleMouse
             _musicSource.Stop();
             _musicSource.clip = _songClip;
             _musicSource.loop = false;
-            _musicSource.volume = (song != null && song.volume > 0f) ? Mathf.Clamp(song.volume, 0.05f, 1.5f) : 1f;
+            float songVol = (song != null && song.volume > 0f) ? Mathf.Clamp(song.volume, 0.05f, 1.5f) : 1f;
+            _musicSource.volume = songVol * _bgmVolumeScale;
             if (_songClip != null && _songClip.loadState == AudioDataLoadState.Unloaded)
             {
                 _songClip.LoadAudioData();
@@ -1949,6 +1952,19 @@ namespace DoubleMouse
             return _tmpPathPoints[_tmpPathPoints.Count - 1];
         }
 
+        public void SetVolumeScales(float bgmScale, float seScale)
+        {
+            _bgmVolumeScale = Mathf.Clamp01(bgmScale);
+            _seVolumeScale = Mathf.Clamp01(seScale);
+            for (int i = 0; i < _hitSfxPool.Length; i++)
+            {
+                if (_hitSfxPool[i] != null)
+                {
+                    _hitSfxPool[i].volume = 0.78f * _seVolumeScale;
+                }
+            }
+        }
+
         private void PlayHitSfx()
         {
             if (_hitSfxClip == null) return;
@@ -1962,7 +1978,7 @@ namespace DoubleMouse
             src.Stop();
             src.clip = _hitSfxClip;
             src.pitch = 1.0f;
-            src.volume = 0.78f;
+            src.volume = 0.78f * _seVolumeScale;
             src.Play();
         }
 
@@ -2285,7 +2301,7 @@ namespace DoubleMouse
             if (_finishClip != null)
             {
                 _sfxSource.pitch = 1f;
-                _sfxSource.PlayOneShot(_finishClip);
+                _sfxSource.PlayOneShot(_finishClip, _seVolumeScale);
             }
 
             int finalMilli = GetCurrentScoreMilli();

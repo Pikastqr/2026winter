@@ -31,6 +31,7 @@ namespace DoubleMouse
         {
             None,
             MouseAssign,
+            Volume,
             Sensitivity,
             NoteSpeed,
             AimAssist
@@ -68,8 +69,15 @@ namespace DoubleMouse
         private const string RhythmSpeedKey = "DM_RhythmSpeed";
         private const string TapAssistKey = "DM_TapAssist";
         private const string LongAssistKey = "DM_LongAssist";
+        private const string BgmVolumeKey = "DM_BgmVolume";
+        private const string SeVolumeKey = "DM_SeVolume";
         private const string LastDiffKey = "DM_LastDifficulty";
         private const string LastSongIdKey = "DM_LastSongId";
+
+        private const float MinSensitivity = 0.2f;
+        private const float MaxSensitivity = 3.0f;
+        private const float MinApproachSpeed = 0.5f;
+        private const float MaxApproachSpeed = 2.5f;
 
         // Shared UI colors
         private static readonly Color TitleBgColor = new Color32(0, 0, 0, 255);
@@ -323,9 +331,16 @@ namespace DoubleMouse
 
         // Modals
         private GameObject _mouseAssignCard;
+        private GameObject _volumeCard;
         private GameObject _sensitivityCard;
         private GameObject _noteSpeedCard;
         private GameObject _aimAssistCard;
+
+        // Volume Modal UI
+        private Text _bgmVolumeValueText;
+        private Slider _bgmVolumeSlider;
+        private Text _seVolumeValueText;
+        private Slider _seVolumeSlider;
 
         // Mouse Assign Modal UI
         private Image _leftActivityDot;
@@ -385,6 +400,26 @@ namespace DoubleMouse
         private float _rhythmApproachSpeed = 1.0f;
         private float _tapAssistPercent = 0f;
         private float _longAssistPercent = 0f;
+        private float _bgmVolumePercent = 100f;
+        private float _seVolumePercent = 100f;
+
+        private float BgmVolumeScale => Mathf.Clamp01(_bgmVolumePercent / 100f);
+        private float SeVolumeScale => Mathf.Clamp01(_seVolumePercent / 100f);
+
+        private static float AssistLevelToPercent(int level) => Mathf.Clamp(level, 0, 5) * 20f;
+        private static int PercentToAssistLevel(float pct) => Mathf.Clamp(Mathf.RoundToInt(pct / 20f), 0, 5);
+
+        private static float SensitivityLevelToValue(int level)
+            => Mathf.Lerp(MinSensitivity, MaxSensitivity, (Mathf.Clamp(level, 1, 20) - 1) / 19f);
+
+        private static int SensitivityValueToLevel(float val)
+            => Mathf.Clamp(Mathf.RoundToInt((Mathf.Clamp(val, MinSensitivity, MaxSensitivity) - MinSensitivity) / (MaxSensitivity - MinSensitivity) * 19f) + 1, 1, 20);
+
+        private static float NoteSpeedLevelToValue(int level)
+            => Mathf.Lerp(MinApproachSpeed, MaxApproachSpeed, (Mathf.Clamp(level, 1, 20) - 1) / 19f);
+
+        private static int NoteSpeedValueToLevel(float val)
+            => Mathf.Clamp(Mathf.RoundToInt((Mathf.Clamp(val, MinApproachSpeed, MaxApproachSpeed) - MinApproachSpeed) / (MaxApproachSpeed - MinApproachSpeed) * 19f) + 1, 1, 20);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
@@ -473,11 +508,13 @@ namespace DoubleMouse
             _popClip = ProceduralSprites.CreatePopSound();
             _finishClip = ProceduralSprites.CreateFinishSound();
 
-            _leftSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(LeftSensKey, 1.25f), 0.2f, 4.0f);
-            _rightSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(RightSensKey, 1.25f), 0.2f, 4.0f);
-            _rhythmApproachSpeed = Mathf.Clamp(PlayerPrefs.GetFloat(RhythmSpeedKey, 1.0f), 0.5f, 2.5f);
-            _tapAssistPercent = Mathf.Clamp(Mathf.Round(PlayerPrefs.GetFloat(TapAssistKey, 0f)), 0f, 100f);
-            _longAssistPercent = Mathf.Clamp(Mathf.Round(PlayerPrefs.GetFloat(LongAssistKey, 0f)), 0f, 100f);
+            _leftSensitivity = SensitivityLevelToValue(SensitivityValueToLevel(PlayerPrefs.GetFloat(LeftSensKey, 1.25f)));
+            _rightSensitivity = SensitivityLevelToValue(SensitivityValueToLevel(PlayerPrefs.GetFloat(RightSensKey, 1.25f)));
+            _rhythmApproachSpeed = NoteSpeedLevelToValue(NoteSpeedValueToLevel(PlayerPrefs.GetFloat(RhythmSpeedKey, 1.0f)));
+            _tapAssistPercent = AssistLevelToPercent(PercentToAssistLevel(PlayerPrefs.GetFloat(TapAssistKey, 0f)));
+            _longAssistPercent = AssistLevelToPercent(PercentToAssistLevel(PlayerPrefs.GetFloat(LongAssistKey, 0f)));
+            _bgmVolumePercent = Mathf.Clamp(Mathf.Round(PlayerPrefs.GetFloat(BgmVolumeKey, 100f)), 0f, 100f);
+            _seVolumePercent = Mathf.Clamp(Mathf.Round(PlayerPrefs.GetFloat(SeVolumeKey, 100f)), 0f, 100f);
             _selectedDifficulty = RhythmDifficulty.Stardust;
 
             ReloadSongList();
@@ -724,7 +761,7 @@ namespace DoubleMouse
             if (_popClip != null && _sfxSource != null)
             {
                 _sfxSource.pitch = 0.78f;
-                _sfxSource.PlayOneShot(_popClip, 0.7f);
+                _sfxSource.PlayOneShot(_popClip, 0.7f * SeVolumeScale);
             }
 
             RefreshSongSelectVisuals(false);
@@ -2023,10 +2060,10 @@ namespace DoubleMouse
 
             _titleDoubleClickImage = CreateImage("DoubleClickToStart", _titlePanel.transform, _titleDoubleClickSprite, Color.white);
             _titleDoubleClickImage.rectTransform.anchoredPosition = new Vector2(0f, -313f);
-            float dcW = 500f;
-            float dcH = _titleDoubleClickSprite != null
-                ? dcW * (_titleDoubleClickSprite.rect.height / Mathf.Max(1f, _titleDoubleClickSprite.rect.width))
-                : 39f;
+            float dcH = 39f;
+            float dcW = _titleDoubleClickSprite != null
+                ? dcH * (_titleDoubleClickSprite.rect.width / Mathf.Max(1f, _titleDoubleClickSprite.rect.height))
+                : 438f;
             _titleDoubleClickImage.rectTransform.sizeDelta = new Vector2(dcW, dcH);
             _titleDoubleClickImage.preserveAspect = true;
             _titleDoubleClickImage.raycastTarget = true;
@@ -2363,8 +2400,8 @@ namespace DoubleMouse
             var leftSlantSprite = ProceduralSprites.CreateBorderedParallelogramSprite(896, 320, 0.0f, 344f / 448f, 104f / 448f, 1.0f, 22f, tabFill, tabBorder);
             var rightSlantSprite = ProceduralSprites.CreateBorderedParallelogramSprite(896, 320, 104f / 448f, 1.0f, 0.0f, 344f / 448f, 22f, tabFill, tabBorder);
 
-            var mouseRecogBtn = CreateSpriteButton("MouseRecogTabBtn", _songSelectPanel.transform, leftSlantSprite, "マウス認識", new Vector2(-706f, -460f), new Vector2(448f, 160f), 38, new Vector2(-6f, 10f));
-            mouseRecogBtn.onClick.AddListener(() => OpenModal(ModalType.MouseAssign));
+            var volumeTabBtn = CreateSpriteButton("VolumeTabBtn", _songSelectPanel.transform, leftSlantSprite, "音量設定", new Vector2(-706f, -460f), new Vector2(448f, 160f), 38, new Vector2(-6f, 10f));
+            volumeTabBtn.onClick.AddListener(() => OpenModal(ModalType.Volume));
 
             var sensTabBtn = CreateSpriteButton("SensitivityTabBtn", _songSelectPanel.transform, leftSlantSprite, "感度設定", new Vector2(-364f, -460f), new Vector2(448f, 160f), 38, new Vector2(-6f, 10f));
             sensTabBtn.onClick.AddListener(() => OpenModal(ModalType.Sensitivity));
@@ -3033,6 +3070,7 @@ namespace DoubleMouse
             });
 
             BuildMouseAssignModal();
+            BuildVolumeModal();
             BuildSensitivityModal();
             BuildNoteSpeedModal();
             BuildAimAssistModal();
@@ -3104,42 +3142,98 @@ namespace DoubleMouse
             closeBtn.onClick.AddListener(CloseModal);
         }
 
+        private void BuildVolumeModal()
+        {
+            _volumeCard = CreateModalCard("VolumeCard", new Vector2(800f, 500f), "音量設定");
+            var t = _volumeCard.transform;
+
+            CreateText("BgmVolTitle", t, "BGM", new Vector2(-98f, 98f), new Vector2(280f, 50f), 32, Color.white, FontStyle.Bold, TextAnchor.MiddleRight);
+            _bgmVolumeValueText = CreateSettingsValueBox(t, "BgmVolVal", new Vector2(100f, 98f), new Vector2(100f, 50f), $"{Mathf.RoundToInt(_bgmVolumePercent)}", 32, true);
+            var bgmUnit = CreateText("BgmVolUnit", t, "%", new Vector2(180f, 98f), new Vector2(50f, 50f), 32, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft);
+            bgmUnit.font = _resultFont;
+
+            _bgmVolumeSlider = CreateSettingsSlider(t, new Vector2(0f, 44f), 0f, 100f, _bgmVolumePercent, true);
+            _bgmVolumeSlider.onValueChanged.AddListener(val =>
+            {
+                _bgmVolumePercent = Mathf.Clamp(Mathf.Round(val), 0f, 100f);
+                PlayerPrefs.SetFloat(BgmVolumeKey, _bgmVolumePercent);
+                _bgmVolumeValueText.text = $"{Mathf.RoundToInt(_bgmVolumePercent)}";
+                _rhythmController?.SetVolumeScales(BgmVolumeScale, SeVolumeScale);
+            });
+
+            CreateText("SeVolTitle", t, "SE", new Vector2(-98f, -30f), new Vector2(280f, 50f), 32, Color.white, FontStyle.Bold, TextAnchor.MiddleRight);
+            _seVolumeValueText = CreateSettingsValueBox(t, "SeVolVal", new Vector2(100f, -30f), new Vector2(100f, 50f), $"{Mathf.RoundToInt(_seVolumePercent)}", 32, true);
+            var seUnit = CreateText("SeVolUnit", t, "%", new Vector2(180f, -30f), new Vector2(50f, 50f), 32, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft);
+            seUnit.font = _resultFont;
+
+            _seVolumeSlider = CreateSettingsSlider(t, new Vector2(0f, -82f), 0f, 100f, _seVolumePercent, true);
+            _seVolumeSlider.onValueChanged.AddListener(val =>
+            {
+                _seVolumePercent = Mathf.Clamp(Mathf.Round(val), 0f, 100f);
+                PlayerPrefs.SetFloat(SeVolumeKey, _seVolumePercent);
+                _seVolumeValueText.text = $"{Mathf.RoundToInt(_seVolumePercent)}";
+                _rhythmController?.SetVolumeScales(BgmVolumeScale, SeVolumeScale);
+            });
+
+            var resetBtn = CreateSettingsActionButton(t, "ResetVolumeBtn", "初期値", new Vector2(-265f, -174f), new Vector2(160f, 60f), 24, false);
+            resetBtn.onClick.AddListener(() =>
+            {
+                _bgmVolumePercent = 100f;
+                _seVolumePercent = 100f;
+                PlayerPrefs.SetFloat(BgmVolumeKey, _bgmVolumePercent);
+                PlayerPrefs.SetFloat(SeVolumeKey, _seVolumePercent);
+                _bgmVolumeSlider.SetValueWithoutNotify(_bgmVolumePercent);
+                _seVolumeSlider.SetValueWithoutNotify(_seVolumePercent);
+                _bgmVolumeValueText.text = "100";
+                _seVolumeValueText.text = "100";
+                _rhythmController?.SetVolumeScales(BgmVolumeScale, SeVolumeScale);
+            });
+
+            var closeBtn = CreateSettingsOkButton(t, "CloseVolumeModalBtn", new Vector2(0f, -174f));
+            closeBtn.onClick.AddListener(CloseModal);
+        }
+
         private void BuildSensitivityModal()
         {
             _sensitivityCard = CreateModalCard("SensitivityCard", new Vector2(800f, 500f), "感度設定");
             var t = _sensitivityCard.transform;
 
+            int initLeftLevel = SensitivityValueToLevel(_leftSensitivity);
             CreateText("LeftSensTitle", t, "左（水色）の感度", new Vector2(-96f, 98f), new Vector2(290f, 50f), 30, Color.white, FontStyle.Bold, TextAnchor.MiddleRight);
-            _leftSensLabel = CreateSettingsValueBox(t, "LeftSensVal", new Vector2(114f, 98f), new Vector2(124f, 50f), $"{_leftSensitivity:0.00}", 30, true);
-            _leftSensSlider = CreateSettingsSlider(t, new Vector2(0f, 44f), 0.2f, 4.0f, _leftSensitivity, false);
+            _leftSensLabel = CreateSettingsValueBox(t, "LeftSensVal", new Vector2(114f, 98f), new Vector2(100f, 50f), $"{initLeftLevel}", 32, true);
+            _leftSensSlider = CreateSettingsSlider(t, new Vector2(0f, 44f), 1f, 20f, initLeftLevel, true);
             _leftSensSlider.onValueChanged.AddListener(val =>
             {
-                _leftSensitivity = val;
+                int level = Mathf.Clamp(Mathf.RoundToInt(val), 1, 20);
+                _leftSensitivity = SensitivityLevelToValue(level);
                 PlayerPrefs.SetFloat(LeftSensKey, _leftSensitivity);
-                _leftSensLabel.text = $"{_leftSensitivity:0.00}";
+                _leftSensLabel.text = $"{level}";
             });
 
+            int initRightLevel = SensitivityValueToLevel(_rightSensitivity);
             CreateText("RightSensTitle", t, "右（黄色）の感度", new Vector2(-96f, -30f), new Vector2(290f, 50f), 30, Color.white, FontStyle.Bold, TextAnchor.MiddleRight);
-            _rightSensLabel = CreateSettingsValueBox(t, "RightSensVal", new Vector2(114f, -30f), new Vector2(124f, 50f), $"{_rightSensitivity:0.00}", 30, true);
-            _rightSensSlider = CreateSettingsSlider(t, new Vector2(0f, -82f), 0.2f, 4.0f, _rightSensitivity, false);
+            _rightSensLabel = CreateSettingsValueBox(t, "RightSensVal", new Vector2(114f, -30f), new Vector2(100f, 50f), $"{initRightLevel}", 32, true);
+            _rightSensSlider = CreateSettingsSlider(t, new Vector2(0f, -82f), 1f, 20f, initRightLevel, true);
             _rightSensSlider.onValueChanged.AddListener(val =>
             {
-                _rightSensitivity = val;
+                int level = Mathf.Clamp(Mathf.RoundToInt(val), 1, 20);
+                _rightSensitivity = SensitivityLevelToValue(level);
                 PlayerPrefs.SetFloat(RightSensKey, _rightSensitivity);
-                _rightSensLabel.text = $"{_rightSensitivity:0.00}";
+                _rightSensLabel.text = $"{level}";
             });
 
             var resetBtn = CreateSettingsActionButton(t, "ResetSensBtn", "初期値", new Vector2(-265f, -174f), new Vector2(160f, 60f), 24, false);
             resetBtn.onClick.AddListener(() =>
             {
-                _leftSensitivity = 1.25f;
-                _rightSensitivity = 1.25f;
+                int defLevel = SensitivityValueToLevel(1.25f);
+                _leftSensitivity = SensitivityLevelToValue(defLevel);
+                _rightSensitivity = SensitivityLevelToValue(defLevel);
                 PlayerPrefs.SetFloat(LeftSensKey, _leftSensitivity);
                 PlayerPrefs.SetFloat(RightSensKey, _rightSensitivity);
-                _leftSensSlider.SetValueWithoutNotify(_leftSensitivity);
-                _rightSensSlider.SetValueWithoutNotify(_rightSensitivity);
-                _leftSensLabel.text = $"{_leftSensitivity:0.00}";
-                _rightSensLabel.text = $"{_rightSensitivity:0.00}";
+                _leftSensSlider.SetValueWithoutNotify(defLevel);
+                _rightSensSlider.SetValueWithoutNotify(defLevel);
+                _leftSensLabel.text = $"{defLevel}";
+                _rightSensLabel.text = $"{defLevel}";
             });
 
             var closeBtn = CreateSettingsOkButton(t, "CloseSensModalBtn", new Vector2(0f, -174f));
@@ -3151,15 +3245,15 @@ namespace DoubleMouse
             _noteSpeedCard = CreateModalCard("NoteSpeedCard", new Vector2(800f, 500f), "ノーツ速度");
             var t = _noteSpeedCard.transform;
 
+            int initSpeedLevel = NoteSpeedValueToLevel(_rhythmApproachSpeed);
             CreateText("NoteSpeedTitle", t, "ノーツ速度", new Vector2(-98f, 74f), new Vector2(260f, 50f), 32, Color.white, FontStyle.Bold, TextAnchor.MiddleRight);
-            _noteSpeedValueText = CreateSettingsValueBox(t, "NoteSpeedVal", new Vector2(104f, 74f), new Vector2(130f, 52f), $"{_rhythmApproachSpeed:0.00}", 32, true);
-            var unitTxt = CreateText("NoteSpeedUnit", t, "x", new Vector2(192f, 74f), new Vector2(40f, 50f), 32, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft);
-            unitTxt.font = _resultFont;
+            _noteSpeedValueText = CreateSettingsValueBox(t, "NoteSpeedVal", new Vector2(104f, 74f), new Vector2(110f, 52f), $"{initSpeedLevel}", 32, true);
 
-            _noteSpeedSlider = CreateSettingsSlider(t, new Vector2(0f, 10f), 0.5f, 2.5f, _rhythmApproachSpeed, false);
+            _noteSpeedSlider = CreateSettingsSlider(t, new Vector2(0f, 10f), 1f, 20f, initSpeedLevel, true);
             _noteSpeedSlider.onValueChanged.AddListener(val =>
             {
-                _rhythmApproachSpeed = val;
+                int level = Mathf.Clamp(Mathf.RoundToInt(val), 1, 20);
+                _rhythmApproachSpeed = NoteSpeedLevelToValue(level);
                 PlayerPrefs.SetFloat(RhythmSpeedKey, _rhythmApproachSpeed);
                 UpdateNoteSpeedLabel();
             });
@@ -3169,9 +3263,10 @@ namespace DoubleMouse
             var resetBtn = CreateSettingsActionButton(t, "ResetSpeedBtn", "初期値", new Vector2(-265f, -174f), new Vector2(160f, 60f), 24, false);
             resetBtn.onClick.AddListener(() =>
             {
-                _rhythmApproachSpeed = 1.0f;
+                int defLevel = NoteSpeedValueToLevel(1.0f);
+                _rhythmApproachSpeed = NoteSpeedLevelToValue(defLevel);
                 PlayerPrefs.SetFloat(RhythmSpeedKey, _rhythmApproachSpeed);
-                _noteSpeedSlider.SetValueWithoutNotify(_rhythmApproachSpeed);
+                _noteSpeedSlider.SetValueWithoutNotify(defLevel);
                 UpdateNoteSpeedLabel();
             });
 
@@ -3184,30 +3279,30 @@ namespace DoubleMouse
             _aimAssistCard = CreateModalCard("AimAssistCard", new Vector2(800f, 500f), "エイムアシスト");
             var t = _aimAssistCard.transform;
 
+            int initTapLevel = PercentToAssistLevel(_tapAssistPercent);
             CreateText("TapAssistTitle", t, "タップアシスト", new Vector2(-98f, 98f), new Vector2(280f, 50f), 32, Color.white, FontStyle.Bold, TextAnchor.MiddleRight);
-            _tapAssistValueText = CreateSettingsValueBox(t, "TapAssistVal", new Vector2(100f, 98f), new Vector2(100f, 50f), $"{Mathf.RoundToInt(_tapAssistPercent)}", 32, true);
-            var tapUnit = CreateText("TapAssistUnit", t, "%", new Vector2(180f, 98f), new Vector2(50f, 50f), 32, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft);
-            tapUnit.font = _resultFont;
+            _tapAssistValueText = CreateSettingsValueBox(t, "TapAssistVal", new Vector2(100f, 98f), new Vector2(100f, 50f), $"{initTapLevel}", 32, true);
 
-            _tapAssistSlider = CreateSettingsSlider(t, new Vector2(0f, 44f), 0f, 100f, _tapAssistPercent, true);
+            _tapAssistSlider = CreateSettingsSlider(t, new Vector2(0f, 44f), 0f, 5f, initTapLevel, true);
             _tapAssistSlider.onValueChanged.AddListener(val =>
             {
-                _tapAssistPercent = Mathf.Clamp(Mathf.Round(val), 0f, 100f);
+                int level = Mathf.Clamp(Mathf.RoundToInt(val), 0, 5);
+                _tapAssistPercent = AssistLevelToPercent(level);
                 PlayerPrefs.SetFloat(TapAssistKey, _tapAssistPercent);
-                _tapAssistValueText.text = $"{Mathf.RoundToInt(_tapAssistPercent)}";
+                _tapAssistValueText.text = $"{level}";
             });
 
+            int initLongLevel = PercentToAssistLevel(_longAssistPercent);
             CreateText("LongAssistTitle", t, "ロングアシスト", new Vector2(-98f, -30f), new Vector2(280f, 50f), 32, Color.white, FontStyle.Bold, TextAnchor.MiddleRight);
-            _longAssistValueText = CreateSettingsValueBox(t, "LongAssistVal", new Vector2(100f, -30f), new Vector2(100f, 50f), $"{Mathf.RoundToInt(_longAssistPercent)}", 32, true);
-            var longUnit = CreateText("LongAssistUnit", t, "%", new Vector2(180f, -30f), new Vector2(50f, 50f), 32, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft);
-            longUnit.font = _resultFont;
+            _longAssistValueText = CreateSettingsValueBox(t, "LongAssistVal", new Vector2(100f, -30f), new Vector2(100f, 50f), $"{initLongLevel}", 32, true);
 
-            _longAssistSlider = CreateSettingsSlider(t, new Vector2(0f, -82f), 0f, 100f, _longAssistPercent, true);
+            _longAssistSlider = CreateSettingsSlider(t, new Vector2(0f, -82f), 0f, 5f, initLongLevel, true);
             _longAssistSlider.onValueChanged.AddListener(val =>
             {
-                _longAssistPercent = Mathf.Clamp(Mathf.Round(val), 0f, 100f);
+                int level = Mathf.Clamp(Mathf.RoundToInt(val), 0, 5);
+                _longAssistPercent = AssistLevelToPercent(level);
                 PlayerPrefs.SetFloat(LongAssistKey, _longAssistPercent);
-                _longAssistValueText.text = $"{Mathf.RoundToInt(_longAssistPercent)}";
+                _longAssistValueText.text = $"{level}";
             });
 
             var closeBtn = CreateSettingsOkButton(t, "CloseAimAssistModalBtn", new Vector2(0f, -174f));
@@ -3252,6 +3347,7 @@ namespace DoubleMouse
 
             _modalOverlayPanel.SetActive(type != ModalType.None);
             _mouseAssignCard.SetActive(type == ModalType.MouseAssign);
+            _volumeCard.SetActive(type == ModalType.Volume);
             _sensitivityCard.SetActive(type == ModalType.Sensitivity);
             _noteSpeedCard.SetActive(type == ModalType.NoteSpeed);
             _aimAssistCard.SetActive(type == ModalType.AimAssist);
@@ -3260,24 +3356,35 @@ namespace DoubleMouse
             {
                 RefreshMouseAssignModalUI();
             }
+            else if (type == ModalType.Volume)
+            {
+                _bgmVolumeSlider.SetValueWithoutNotify(_bgmVolumePercent);
+                _seVolumeSlider.SetValueWithoutNotify(_seVolumePercent);
+                _bgmVolumeValueText.text = $"{Mathf.RoundToInt(_bgmVolumePercent)}";
+                _seVolumeValueText.text = $"{Mathf.RoundToInt(_seVolumePercent)}";
+            }
             else if (type == ModalType.Sensitivity)
             {
-                _leftSensSlider.SetValueWithoutNotify(_leftSensitivity);
-                _rightSensSlider.SetValueWithoutNotify(_rightSensitivity);
-                _leftSensLabel.text = $"{_leftSensitivity:0.00}";
-                _rightSensLabel.text = $"{_rightSensitivity:0.00}";
+                int leftLevel = SensitivityValueToLevel(_leftSensitivity);
+                int rightLevel = SensitivityValueToLevel(_rightSensitivity);
+                _leftSensSlider.SetValueWithoutNotify(leftLevel);
+                _rightSensSlider.SetValueWithoutNotify(rightLevel);
+                _leftSensLabel.text = $"{leftLevel}";
+                _rightSensLabel.text = $"{rightLevel}";
             }
             else if (type == ModalType.NoteSpeed)
             {
-                _noteSpeedSlider.SetValueWithoutNotify(_rhythmApproachSpeed);
+                _noteSpeedSlider.SetValueWithoutNotify(NoteSpeedValueToLevel(_rhythmApproachSpeed));
                 UpdateNoteSpeedLabel();
             }
             else if (type == ModalType.AimAssist)
             {
-                _tapAssistSlider.SetValueWithoutNotify(_tapAssistPercent);
-                _longAssistSlider.SetValueWithoutNotify(_longAssistPercent);
-                _tapAssistValueText.text = $"{Mathf.RoundToInt(_tapAssistPercent)}";
-                _longAssistValueText.text = $"{Mathf.RoundToInt(_longAssistPercent)}";
+                int tapLevel = PercentToAssistLevel(_tapAssistPercent);
+                int longLevel = PercentToAssistLevel(_longAssistPercent);
+                _tapAssistSlider.SetValueWithoutNotify(tapLevel);
+                _longAssistSlider.SetValueWithoutNotify(longLevel);
+                _tapAssistValueText.text = $"{tapLevel}";
+                _longAssistValueText.text = $"{longLevel}";
             }
         }
 
@@ -3386,13 +3493,13 @@ namespace DoubleMouse
         {
             if (_noteSpeedValueText != null)
             {
-                _noteSpeedValueText.text = $"{_rhythmApproachSpeed:0.00}";
+                _noteSpeedValueText.text = $"{NoteSpeedValueToLevel(_rhythmApproachSpeed)}";
             }
             if (_noteSpeedLabel == null) return;
             float baseTime = _rhythmController != null
                 ? _rhythmController.GetBaseApproachTime(CurrentSong, _selectedDifficulty)
                 : RhythmDifficultyInfo.GetDefaultApproachTime(_selectedDifficulty);
-            float effTime = Mathf.Clamp(baseTime / Mathf.Clamp(_rhythmApproachSpeed, 0.5f, 2.5f), 0.25f, 2.6f);
+            float effTime = Mathf.Clamp(baseTime / Mathf.Clamp(_rhythmApproachSpeed, MinApproachSpeed, MaxApproachSpeed), 0.25f, 2.6f);
             _noteSpeedLabel.text = $"表示時間: {effTime:0.00}秒";
         }
 
@@ -3415,6 +3522,7 @@ namespace DoubleMouse
                 _quanticoBoldFont,
                 _uiFontIsPreBold
             );
+            _rhythmController.SetVolumeScales(BgmVolumeScale, SeVolumeScale);
             _rhythmController.OnFinished += OnRhythmFinished;
         }
 
@@ -3923,7 +4031,7 @@ namespace DoubleMouse
             if (_popClip != null && _sfxSource != null)
             {
                 _sfxSource.pitch = 1.08f;
-                _sfxSource.PlayOneShot(_popClip, 0.7f);
+                _sfxSource.PlayOneShot(_popClip, 0.7f * SeVolumeScale);
             }
         }
 
@@ -4076,7 +4184,7 @@ namespace DoubleMouse
 
                 float fadeIn = Mathf.Clamp01((curTime - _previewStartSec) / PreviewLoopFadeIn);
                 float fadeOut = Mathf.Clamp01((_previewEndSec - curTime) / PreviewLoopFadeOut);
-                _previewMusicSource.volume = PreviewMaxVolume * _previewSongVolume * Mathf.Min(fadeIn, fadeOut);
+                _previewMusicSource.volume = PreviewMaxVolume * _previewSongVolume * BgmVolumeScale * Mathf.Min(fadeIn, fadeOut);
             }
         }
 
