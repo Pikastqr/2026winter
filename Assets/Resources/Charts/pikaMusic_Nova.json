@@ -8422,7 +8422,7 @@
       "endY": 0
     },
     {
-      "type": 4,
+      "type": 5,
       "hand": 1,
       "longId": 160,
       "beat": 217.5,
@@ -8486,7 +8486,7 @@
       "endY": 0
     },
     {
-      "type": 4,
+      "type": 5,
       "hand": 0,
       "longId": 162,
       "beat": 219.5,
@@ -8502,9 +8502,9 @@
       "endY": -90
     },
     {
-      "type": 4,
+      "type": 0,
       "hand": 1,
-      "longId": 166,
+      "longId": 0,
       "beat": 220,
       "time": 97.0588,
       "endTime": 97.0588,
