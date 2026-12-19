@@ -261,6 +261,7 @@ namespace DoubleMouse
         private RectTransform _secretBurstLayer;
         private readonly List<SecretUnlockBurstItem> _secretUnlockBursts = new List<SecretUnlockBurstItem>();
         private float _rightJacketUnlockPopTimer;
+        private bool _secretBurstSpawnedThisFrame;
         private Sprite _burstStarSprite;
         private Sprite _burstFatStarSprite;
         private Sprite _burstCometTailSprite;
@@ -437,6 +438,7 @@ namespace DoubleMouse
             _titleDoubleClickSprite = LoadSpriteFromResources("UI/Title_DoubleClick");
             _leftTriSprite = ProceduralSprites.CreateDiagonalTriangleSprite(1280, 720, true);
             _rightTriSprite = ProceduralSprites.CreateDiagonalTriangleSprite(1280, 720, false);
+            EnsureSecretBurstSprites();
 
             _settingsCardBgSprite = LoadSlicedSpriteFromResources("UI/Settings_CardBg", new Vector4(36f, 36f, 36f, 36f));
             _settingsButtonBgSprite = LoadSpriteFromResources("UI/Settings_ButtonBg");
@@ -474,6 +476,7 @@ namespace DoubleMouse
             _selectedDifficulty = RhythmDifficulty.Stardust;
 
             ReloadSongList();
+            PrewarmHiddenSongAssets();
 
             _currentSelectBgColor = RhythmDifficultyInfo.GetSelectBgColor(_selectedDifficulty);
             _targetSelectBgColor = _currentSelectBgColor;
@@ -759,10 +762,26 @@ namespace DoubleMouse
             }
         }
 
+        private void PrewarmHiddenSongAssets()
+        {
+            if (_hiddenSongs == null) return;
+            for (int i = 0; i < _hiddenSongs.Count; i++)
+            {
+                var s = _hiddenSongs[i];
+                if (s == null) continue;
+                GetOrBuildJacketSprite(s);
+                GetOrLoadCustomJacketSuffix(s, "_frame");
+                GetOrLoadCustomJacketSuffix(s, "_mask");
+                GetOrLoadCustomJacketSuffix(s, "_effect");
+                GetOrLoadCustomJacketSuffix(s, "_effect2");
+                GetOrLoadCustomJacketAnim(s);
+            }
+        }
+
         private void EnsureSecretBurstSprites()
         {
             if (_burstStarSprite == null) _burstStarSprite = ProceduralSprites.CreateFourPointStarSprite(256, 0.25f);
-            if (_burstFatStarSprite == null) _burstFatStarSprite = ProceduralSprites.CreateFourPointStarSprite(512, 0.40f);
+            if (_burstFatStarSprite == null) _burstFatStarSprite = ProceduralSprites.CreateFourPointStarSprite(256, 0.40f);
             if (_burstCometTailSprite == null) _burstCometTailSprite = ProceduralSprites.CreateCometTailSprite(256, 32);
             if (_burstKiteTailSprite == null) _burstKiteTailSprite = ProceduralSprites.CreateKiteTailSprite(256, 64);
             if (_burstThinDiamondSprite == null) _burstThinDiamondSprite = ProceduralSprites.CreateThinDiamondSprite(128, 32);
@@ -963,6 +982,7 @@ namespace DoubleMouse
                     IsImplode = false
                 });
             }
+            _secretBurstSpawnedThisFrame = true;
         }
 
         private void SpawnSecretVanishEffect(Vector2 origin, RhythmDifficulty diff)
@@ -1139,16 +1159,28 @@ namespace DoubleMouse
                     IsImplode = true
                 });
             }
+            _secretBurstSpawnedThisFrame = true;
         }
 
         private void UpdateSecretUnlockEffects(float dt)
         {
             if (_secretUnlockBursts.Count == 0) return;
 
+            float stepDt;
+            if (_secretBurstSpawnedThisFrame)
+            {
+                _secretBurstSpawnedThisFrame = false;
+                stepDt = 0f;
+            }
+            else
+            {
+                stepDt = Mathf.Min(Mathf.Max(0f, dt), 0.05f);
+            }
+
             for (int i = _secretUnlockBursts.Count - 1; i >= 0; i--)
             {
                 var item = _secretUnlockBursts[i];
-                item.Elapsed += dt;
+                item.Elapsed += stepDt;
                 float t = Mathf.Clamp01(item.Elapsed / Mathf.Max(0.01f, item.Duration));
                 if (t >= 1f)
                 {
@@ -1215,7 +1247,7 @@ namespace DoubleMouse
 
                     if (item.HeadPivot != null && Mathf.Abs(item.SpinRate) > 0.01f)
                     {
-                        item.HeadPivot.localRotation = Quaternion.Euler(0f, 0f, item.HeadPivot.localRotation.eulerAngles.z + item.SpinRate * dt);
+                        item.HeadPivot.localRotation = Quaternion.Euler(0f, 0f, item.HeadPivot.localRotation.eulerAngles.z + item.SpinRate * stepDt);
                     }
                 }
             }
@@ -1231,6 +1263,7 @@ namespace DoubleMouse
                 }
             }
             _secretUnlockBursts.Clear();
+            _secretBurstSpawnedThisFrame = false;
         }
 
         private SongMetadata CurrentSong => (_songs != null && _songs.Count > 0)
@@ -2866,7 +2899,7 @@ namespace DoubleMouse
 
             if (_rightJacketUnlockPopTimer > 0f && _carouselSlideDir == 0 && _rightJacketRoot != null)
             {
-                _rightJacketUnlockPopTimer = Mathf.Max(0f, _rightJacketUnlockPopTimer - Time.unscaledDeltaTime);
+                _rightJacketUnlockPopTimer = Mathf.Max(0f, _rightJacketUnlockPopTimer - Mathf.Min(Time.unscaledDeltaTime, 0.05f));
                 float p = 1f - (_rightJacketUnlockPopTimer / SecretUnlockPopDuration);
                 float mult = p < 0.45f
                     ? Mathf.Lerp(0.78f, 1.06f, Mathf.SmoothStep(0f, 1f, p / 0.45f))
