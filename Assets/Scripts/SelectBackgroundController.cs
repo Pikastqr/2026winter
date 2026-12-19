@@ -16,9 +16,9 @@ namespace DoubleMouse
         private static readonly Color NovaMotifColor = new Color32(154, 0, 218, 255);
         private static readonly Color NovaCenterStarColor = new Color32(174, 0, 238, 175);
         private static readonly Color TitleCyanColor = new Color32(0, 232, 255, 255);
-        private static readonly Color TitlePinkColor = new Color32(255, 64, 224, 255);
+        private static readonly Color TitlePinkColor = new Color32(255, 148, 236, 255);
         private static readonly Color TitleCyanCenterColor = new Color32(0, 232, 255, 190);
-        private static readonly Color TitlePinkCenterColor = new Color32(255, 64, 224, 190);
+        private static readonly Color TitlePinkCenterColor = new Color32(255, 148, 236, 190);
 
         private sealed class TwinkleStar
         {

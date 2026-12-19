@@ -79,6 +79,11 @@ namespace DoubleMouse
         private const float MinApproachSpeed = 0.5f;
         private const float MaxApproachSpeed = 2.5f;
 
+        private const int DefaultSensitivityLevel = 6;
+        private const int DefaultNoteSpeedLevel = 3;
+        private const int DefaultAssistLevel = 5;
+        private const float DefaultVolumePercent = 100f;
+
         // Shared UI colors
         private static readonly Color TitleBgColor = new Color32(0, 0, 0, 255);
         private static readonly Color CyanArrowColor = new Color32(0, 240, 255, 255);
@@ -397,13 +402,13 @@ namespace DoubleMouse
         private float _resultUnlockTimer;
 
         // Persistent settings
-        private float _leftSensitivity = 1.25f;
-        private float _rightSensitivity = 1.25f;
-        private float _rhythmApproachSpeed = 1.0f;
-        private float _tapAssistPercent = 0f;
-        private float _longAssistPercent = 0f;
-        private float _bgmVolumePercent = 100f;
-        private float _seVolumePercent = 100f;
+        private float _leftSensitivity = 0.936842f;
+        private float _rightSensitivity = 0.936842f;
+        private float _rhythmApproachSpeed = 0.710526f;
+        private float _tapAssistPercent = 100f;
+        private float _longAssistPercent = 100f;
+        private float _bgmVolumePercent = DefaultVolumePercent;
+        private float _seVolumePercent = DefaultVolumePercent;
 
         private float BgmVolumeScale => Mathf.Clamp01(_bgmVolumePercent / 100f);
         private float SeVolumeScale => Mathf.Clamp01(_seVolumePercent / 100f);
@@ -511,13 +516,13 @@ namespace DoubleMouse
             _popClip = ProceduralSprites.CreatePopSound();
             _finishClip = ProceduralSprites.CreateFinishSound();
 
-            _leftSensitivity = SensitivityLevelToValue(SensitivityValueToLevel(PlayerPrefs.GetFloat(LeftSensKey, 1.25f)));
-            _rightSensitivity = SensitivityLevelToValue(SensitivityValueToLevel(PlayerPrefs.GetFloat(RightSensKey, 1.25f)));
-            _rhythmApproachSpeed = NoteSpeedLevelToValue(NoteSpeedValueToLevel(PlayerPrefs.GetFloat(RhythmSpeedKey, 1.0f)));
-            _tapAssistPercent = AssistLevelToPercent(PercentToAssistLevel(PlayerPrefs.GetFloat(TapAssistKey, 0f)));
-            _longAssistPercent = AssistLevelToPercent(PercentToAssistLevel(PlayerPrefs.GetFloat(LongAssistKey, 0f)));
-            _bgmVolumePercent = Mathf.Clamp(Mathf.Round(PlayerPrefs.GetFloat(BgmVolumeKey, 100f)), 0f, 100f);
-            _seVolumePercent = Mathf.Clamp(Mathf.Round(PlayerPrefs.GetFloat(SeVolumeKey, 100f)), 0f, 100f);
+            _leftSensitivity = SensitivityLevelToValue(SensitivityValueToLevel(PlayerPrefs.GetFloat(LeftSensKey, SensitivityLevelToValue(DefaultSensitivityLevel))));
+            _rightSensitivity = SensitivityLevelToValue(SensitivityValueToLevel(PlayerPrefs.GetFloat(RightSensKey, SensitivityLevelToValue(DefaultSensitivityLevel))));
+            _rhythmApproachSpeed = NoteSpeedLevelToValue(NoteSpeedValueToLevel(PlayerPrefs.GetFloat(RhythmSpeedKey, NoteSpeedLevelToValue(DefaultNoteSpeedLevel))));
+            _tapAssistPercent = AssistLevelToPercent(PercentToAssistLevel(PlayerPrefs.GetFloat(TapAssistKey, AssistLevelToPercent(DefaultAssistLevel))));
+            _longAssistPercent = AssistLevelToPercent(PercentToAssistLevel(PlayerPrefs.GetFloat(LongAssistKey, AssistLevelToPercent(DefaultAssistLevel))));
+            _bgmVolumePercent = Mathf.Clamp(Mathf.Round(PlayerPrefs.GetFloat(BgmVolumeKey, DefaultVolumePercent)), 0f, 100f);
+            _seVolumePercent = Mathf.Clamp(Mathf.Round(PlayerPrefs.GetFloat(SeVolumeKey, DefaultVolumePercent)), 0f, 100f);
             _selectedDifficulty = RhythmDifficulty.Stardust;
 
             ReloadSongList();
@@ -3220,14 +3225,14 @@ namespace DoubleMouse
             var resetBtn = CreateSettingsActionButton(t, "ResetVolumeBtn", "初期値", new Vector2(-265f, -174f), new Vector2(160f, 60f), 24, false);
             resetBtn.onClick.AddListener(() =>
             {
-                _bgmVolumePercent = 100f;
-                _seVolumePercent = 100f;
+                _bgmVolumePercent = DefaultVolumePercent;
+                _seVolumePercent = DefaultVolumePercent;
                 PlayerPrefs.SetFloat(BgmVolumeKey, _bgmVolumePercent);
                 PlayerPrefs.SetFloat(SeVolumeKey, _seVolumePercent);
                 _bgmVolumeSlider.SetValueWithoutNotify(_bgmVolumePercent);
                 _seVolumeSlider.SetValueWithoutNotify(_seVolumePercent);
-                _bgmVolumeValueText.text = "100";
-                _seVolumeValueText.text = "100";
+                _bgmVolumeValueText.text = $"{Mathf.RoundToInt(DefaultVolumePercent)}";
+                _seVolumeValueText.text = $"{Mathf.RoundToInt(DefaultVolumePercent)}";
                 _rhythmController?.SetVolumeScales(BgmVolumeScale, SeVolumeScale);
             });
 
@@ -3267,7 +3272,7 @@ namespace DoubleMouse
             var resetBtn = CreateSettingsActionButton(t, "ResetSensBtn", "初期値", new Vector2(-265f, -174f), new Vector2(160f, 60f), 24, false);
             resetBtn.onClick.AddListener(() =>
             {
-                int defLevel = SensitivityValueToLevel(1.25f);
+                int defLevel = DefaultSensitivityLevel;
                 _leftSensitivity = SensitivityLevelToValue(defLevel);
                 _rightSensitivity = SensitivityLevelToValue(defLevel);
                 PlayerPrefs.SetFloat(LeftSensKey, _leftSensitivity);
@@ -3305,7 +3310,7 @@ namespace DoubleMouse
             var resetBtn = CreateSettingsActionButton(t, "ResetSpeedBtn", "初期値", new Vector2(-265f, -174f), new Vector2(160f, 60f), 24, false);
             resetBtn.onClick.AddListener(() =>
             {
-                int defLevel = NoteSpeedValueToLevel(1.0f);
+                int defLevel = DefaultNoteSpeedLevel;
                 _rhythmApproachSpeed = NoteSpeedLevelToValue(defLevel);
                 PlayerPrefs.SetFloat(RhythmSpeedKey, _rhythmApproachSpeed);
                 _noteSpeedSlider.SetValueWithoutNotify(defLevel);
@@ -3345,6 +3350,20 @@ namespace DoubleMouse
                 _longAssistPercent = AssistLevelToPercent(level);
                 PlayerPrefs.SetFloat(LongAssistKey, _longAssistPercent);
                 _longAssistValueText.text = $"{level}";
+            });
+
+            var resetBtn = CreateSettingsActionButton(t, "ResetAssistBtn", "初期値", new Vector2(-265f, -174f), new Vector2(160f, 60f), 24, false);
+            resetBtn.onClick.AddListener(() =>
+            {
+                int defLevel = DefaultAssistLevel;
+                _tapAssistPercent = AssistLevelToPercent(defLevel);
+                _longAssistPercent = AssistLevelToPercent(defLevel);
+                PlayerPrefs.SetFloat(TapAssistKey, _tapAssistPercent);
+                PlayerPrefs.SetFloat(LongAssistKey, _longAssistPercent);
+                _tapAssistSlider.SetValueWithoutNotify(defLevel);
+                _longAssistSlider.SetValueWithoutNotify(defLevel);
+                _tapAssistValueText.text = $"{defLevel}";
+                _longAssistValueText.text = $"{defLevel}";
             });
 
             var closeBtn = CreateSettingsOkButton(t, "CloseAimAssistModalBtn", new Vector2(0f, -174f));
