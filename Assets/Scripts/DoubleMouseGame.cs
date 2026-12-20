@@ -248,6 +248,7 @@ namespace DoubleMouse
         private bool _secretUnlocked;
         private int _secretInsertedIndex = -1;
         private bool _lockSecretOnReturnToSelect;
+        private bool _isAutoPlaySession;
         private float _secretHoldTimer;
         private float _secretLockHoldTimer;
         private string _lastNonHiddenSongId = string.Empty;
@@ -2464,7 +2465,33 @@ namespace DoubleMouse
             startHexBtn.onClick.AddListener(() =>
             {
                 PlayClickSfx();
-                StartPlayTransition();
+                StartPlayTransition(false);
+            });
+
+            var autoPlaySprite = ProceduralSprites.CreateBorderedRoundedRectSprite(
+                560, 152, 28f, 10f,
+                new Color32(16, 26, 66, 238),
+                new Color32(0, 232, 255, 255)
+            );
+            var autoPlayBtn = CreateSpriteButton(
+                "AutoPlayBtn",
+                _songSelectPanel.transform,
+                autoPlaySprite,
+                "Auto Play",
+                new Vector2(740f, -296f),
+                new Vector2(280f, 76f),
+                34
+            );
+            var autoPlayLabel = autoPlayBtn.GetComponentInChildren<Text>();
+            if (autoPlayLabel != null)
+            {
+                autoPlayLabel.font = _quanticoBoldFont;
+                autoPlayLabel.fontStyle = FontStyle.Normal;
+            }
+            autoPlayBtn.onClick.AddListener(() =>
+            {
+                PlayClickSfx();
+                StartPlayTransition(true);
             });
 
             _selectPermWarningBox = CreatePermissionWarningBox(_songSelectPanel.transform, new Vector2(0f, -225f));
@@ -3813,12 +3840,21 @@ namespace DoubleMouse
 
         private void OnRhythmFinished(RhythmResultData res)
         {
+            var song = FindSongById(res.SongId) ?? CurrentSong;
+            if (_isAutoPlaySession)
+            {
+                _isAutoPlaySession = false;
+                RequestAutoRelock(12);
+                ApplyMenuCursorLockForScreen(true);
+                StartScreenTransition(ScreenState.SongSelect, song, res.Difficulty);
+                return;
+            }
+
             if (_resultBgImage != null)
             {
                 _resultBgImage.sprite = _resultBgSprite != null ? _resultBgSprite : _softResultBgSprite;
             }
 
-            var song = FindSongById(res.SongId) ?? CurrentSong;
             if (_resultSongTitleText != null)
             {
                 string songTitle = !string.IsNullOrEmpty(res.SongTitle)
@@ -3924,8 +3960,9 @@ namespace DoubleMouse
             _loadingJacketSlot = BuildJacketDisplay("LoadingJacket", _transitionRightRect, new Vector2(680f, -250f), 454f, 408f);
         }
 
-        private void StartPlayTransition()
+        private void StartPlayTransition(bool autoPlay = false)
         {
+            _isAutoPlaySession = autoPlay;
             StartScreenTransition(ScreenState.Playing, CurrentSong, _selectedDifficulty);
         }
 
@@ -4037,6 +4074,7 @@ namespace DoubleMouse
             }
             else
             {
+                _isAutoPlaySession = false;
                 _rhythmController?.StopGame();
                 RequestAutoRelock(12);
                 ApplyMenuCursorLockForScreen(true);
@@ -4077,7 +4115,7 @@ namespace DoubleMouse
                     _lockSecretOnReturnToSelect = true;
                 }
                 bool waitForTransition = _transitionPhase != TransitionPhase.None;
-                _rhythmController?.StartGame(CurrentSong, _selectedDifficulty, _rhythmApproachSpeed, waitForTransition);
+                _rhythmController?.StartGame(CurrentSong, _selectedDifficulty, _rhythmApproachSpeed, waitForTransition, _isAutoPlaySession);
             }
             else if (next == ScreenState.Result)
             {

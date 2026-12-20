@@ -310,6 +310,11 @@ namespace DoubleMouse
         private bool _finishShowFcRays;
         private bool _finishShowApStreaks;
         private bool _finishUseCyanPinkFx;
+        private bool _autoPlay;
+        private Vector2 _autoBlueLastPos;
+        private float _autoBlueLastTime;
+        private Vector2 _autoOrangeLastPos;
+        private float _autoOrangeLastTime;
 
         private static readonly Vector2[] FinishStarTargets =
         {
@@ -573,10 +578,11 @@ namespace DoubleMouse
             return chart != null ? Mathf.Max(0.45f, chart.approachTime) : RhythmDifficultyInfo.GetDefaultApproachTime(difficulty);
         }
 
-        public void StartGame(SongMetadata song, RhythmDifficulty difficulty, float approachSpeedMultiplier = 1.0f, bool waitForTransition = false)
+        public void StartGame(SongMetadata song, RhythmDifficulty difficulty, float approachSpeedMultiplier = 1.0f, bool waitForTransition = false, bool autoPlay = false)
         {
             CleanupLiveObjects();
 
+            _autoPlay = autoPlay;
             _currentSong = song ?? new SongMetadata { id = "pikaMusic", title = "ティルリア", audioFile = "pikaMusic.wav" };
             _currentDifficulty = difficulty;
             _currentChart = ChartDatabase.LoadChart(_currentSong, difficulty);
@@ -659,6 +665,10 @@ namespace DoubleMouse
 
             _bluePos = new Vector2(-360f, -40f);
             _orangePos = new Vector2(360f, -40f);
+            _autoBlueLastPos = _bluePos;
+            _autoBlueLastTime = -CountdownTotalToSongStart;
+            _autoOrangeLastPos = _orangePos;
+            _autoOrangeLastTime = -CountdownTotalToSongStart;
             _blueSmoothVel = Vector2.zero;
             _orangeSmoothVel = Vector2.zero;
             _bluePulse = 0f;
@@ -671,7 +681,7 @@ namespace DoubleMouse
 
             string dispTitle = !string.IsNullOrEmpty(_currentSong.title) ? _currentSong.title : _currentSong.id;
             string diffText = RhythmDifficultyInfo.GetFileKey(difficulty);
-            string hudLabel = $"{dispTitle}:{diffText}";
+            string hudLabel = _autoPlay ? $"{dispTitle}:{diffText} [AUTO]" : $"{dispTitle}:{diffText}";
             _hudSongTitleText.text = hudLabel;
             bool asciiLabel = IsAsciiOnly(hudLabel);
             _hudSongTitleText.font = asciiLabel ? _quanticoFont : _font;
@@ -704,6 +714,7 @@ namespace DoubleMouse
         public void StopGame()
         {
             _isPlaying = false;
+            _autoPlay = false;
             _waitingForTransition = false;
             _isFinishBannerActive = false;
             _finishBannerElapsed = 0f;
@@ -774,58 +785,66 @@ namespace DoubleMouse
             float halfW = _canvasRect.rect.width * 0.5f - 46f;
             float halfH = _canvasRect.rect.height * 0.5f - 46f;
 
-            bool hasLeft = MultiMouseInput.TryGetLeftState(out var leftState);
-            bool hasRight = MultiMouseInput.TryGetRightState(out var rightState);
+            bool leftHeld = false;
+            bool rightHeld = false;
 
-            if (hasLeft)
+            if (!_autoPlay)
             {
-                Vector2 rawLeftDelta = new Vector2(leftState.DeltaX * leftSensitivity, -leftState.DeltaY * leftSensitivity);
-                Vector2 leftDelta = ApplyAimAssist(0, _bluePos, rawLeftDelta, leftState.RightDown, tapAssistPercent, longAssistPercent, ref _blueSmoothVel);
-                _bluePos.x = Mathf.Clamp(_bluePos.x + leftDelta.x, -halfW, halfW);
-                _bluePos.y = Mathf.Clamp(_bluePos.y + leftDelta.y, -halfH, halfH);
+                bool hasLeft = MultiMouseInput.TryGetLeftState(out var leftState);
+                bool hasRight = MultiMouseInput.TryGetRightState(out var rightState);
+                leftHeld = hasLeft && leftState.RightDown;
+                rightHeld = hasRight && rightState.LeftDown;
 
-                // Left mouse (Cyan): Right click = Tap/Long, Left click = Critical
-                if (!_isFinishBannerActive)
+                if (hasLeft)
                 {
-                    if (leftState.RightClickedThisFrame)
+                    Vector2 rawLeftDelta = new Vector2(leftState.DeltaX * leftSensitivity, -leftState.DeltaY * leftSensitivity);
+                    Vector2 leftDelta = ApplyAimAssist(0, _bluePos, rawLeftDelta, leftState.RightDown, tapAssistPercent, longAssistPercent, ref _blueSmoothVel);
+                    _bluePos.x = Mathf.Clamp(_bluePos.x + leftDelta.x, -halfW, halfW);
+                    _bluePos.y = Mathf.Clamp(_bluePos.y + leftDelta.y, -halfH, halfH);
+
+                    // Left mouse (Cyan): Right click = Tap/Long, Left click = Critical
+                    if (!_isFinishBannerActive)
                     {
-                        _bluePulse = 1f;
-                        TryHitHand(0, _bluePos, false);
-                    }
-                    if (leftState.LeftClickedThisFrame)
-                    {
-                        _bluePulse = 1f;
-                        TryHitHand(0, _bluePos, true);
+                        if (leftState.RightClickedThisFrame)
+                        {
+                            _bluePulse = 1f;
+                            TryHitHand(0, _bluePos, false);
+                        }
+                        if (leftState.LeftClickedThisFrame)
+                        {
+                            _bluePulse = 1f;
+                            TryHitHand(0, _bluePos, true);
+                        }
                     }
                 }
-            }
 
-            if (hasRight)
-            {
-                Vector2 rawRightDelta = new Vector2(rightState.DeltaX * rightSensitivity, -rightState.DeltaY * rightSensitivity);
-                Vector2 rightDelta = ApplyAimAssist(1, _orangePos, rawRightDelta, rightState.LeftDown, tapAssistPercent, longAssistPercent, ref _orangeSmoothVel);
-                _orangePos.x = Mathf.Clamp(_orangePos.x + rightDelta.x, -halfW, halfW);
-                _orangePos.y = Mathf.Clamp(_orangePos.y + rightDelta.y, -halfH, halfH);
-
-                // Right mouse (Yellow): Left click = Tap/Long, Right click = Critical
-                if (!_isFinishBannerActive)
+                if (hasRight)
                 {
-                    if (rightState.LeftClickedThisFrame)
+                    Vector2 rawRightDelta = new Vector2(rightState.DeltaX * rightSensitivity, -rightState.DeltaY * rightSensitivity);
+                    Vector2 rightDelta = ApplyAimAssist(1, _orangePos, rawRightDelta, rightState.LeftDown, tapAssistPercent, longAssistPercent, ref _orangeSmoothVel);
+                    _orangePos.x = Mathf.Clamp(_orangePos.x + rightDelta.x, -halfW, halfW);
+                    _orangePos.y = Mathf.Clamp(_orangePos.y + rightDelta.y, -halfH, halfH);
+
+                    // Right mouse (Yellow): Left click = Tap/Long, Right click = Critical
+                    if (!_isFinishBannerActive)
                     {
-                        _orangePulse = 1f;
-                        TryHitHand(1, _orangePos, false);
-                    }
-                    if (rightState.RightClickedThisFrame)
-                    {
-                        _orangePulse = 1f;
-                        TryHitHand(1, _orangePos, true);
+                        if (rightState.LeftClickedThisFrame)
+                        {
+                            _orangePulse = 1f;
+                            TryHitHand(1, _orangePos, false);
+                        }
+                        if (rightState.RightClickedThisFrame)
+                        {
+                            _orangePulse = 1f;
+                            TryHitHand(1, _orangePos, true);
+                        }
                     }
                 }
-            }
 
-            _bluePulse = Mathf.Max(0f, _bluePulse - Time.deltaTime * 7f);
-            _orangePulse = Mathf.Max(0f, _orangePulse - Time.deltaTime * 7f);
-            UpdateCrosshairVisuals();
+                _bluePulse = Mathf.Max(0f, _bluePulse - Time.deltaTime * 7f);
+                _orangePulse = Mathf.Max(0f, _orangePulse - Time.deltaTime * 7f);
+                UpdateCrosshairVisuals();
+            }
 
             if (!_waitingForTransition && !_isFinishBannerActive && _countdownElapsed >= CountdownDimFadeStart && _currentChart != null && _currentChart.notes != null)
             {
@@ -845,9 +864,20 @@ namespace DoubleMouse
                 }
             }
 
+            if (_autoPlay)
+            {
+                _bluePulse = Mathf.Max(0f, _bluePulse - Time.deltaTime * 7f);
+                _orangePulse = Mathf.Max(0f, _orangePulse - Time.deltaTime * 7f);
+                if (!_isFinishBannerActive)
+                {
+                    ProcessAutoPlay(halfW, halfH, out leftHeld, out rightHeld);
+                }
+                UpdateCrosshairVisuals();
+            }
+
             if (!_isFinishBannerActive)
             {
-                UpdateLiveNotes(hasLeft && leftState.RightDown, hasRight && rightState.LeftDown);
+                UpdateLiveNotes(leftHeld, rightHeld);
             }
             UpdateVisualEffects();
             UpdateComboAnimation();
@@ -873,7 +903,14 @@ namespace DoubleMouse
                     : (_songTime >= _lastNoteEndTime + 2.0f);
                 if (finished)
                 {
-                    BeginFinishBanner();
+                    if (_autoPlay)
+                    {
+                        FinishAutoPlaySong();
+                    }
+                    else
+                    {
+                        BeginFinishBanner();
+                    }
                 }
             }
         }
@@ -995,6 +1032,183 @@ namespace DoubleMouse
             _hudComboRect.anchoredPosition = _comboBasePos + new Vector2(0f, offsetY);
         }
 
+        private Vector2 ComputeAutoCursorForHand(int hand, Vector2 lastPos, float lastTime, float halfW, float halfH, out bool held)
+        {
+            held = false;
+
+            for (int s = 0; s < _liveLongSpans.Count; s++)
+            {
+                var span = _liveLongSpans[s];
+                if (span.Hand == hand && _songTime >= span.StartTime && _songTime <= span.EndTime)
+                {
+                    held = true;
+                    Vector2 p = SampleSpanPosition(span.Nodes, _songTime);
+                    return new Vector2(Mathf.Clamp(p.x, -halfW, halfW), Mathf.Clamp(p.y, -halfH, halfH));
+                }
+            }
+
+            for (int i = 0; i < _liveNotes.Count; i++)
+            {
+                var ln = _liveNotes[i];
+                if (ln.Data.hand == hand && ln.Holding && (RhythmNoteType)ln.Data.type == RhythmNoteType.Long && ln.Data.longId <= 0)
+                {
+                    held = true;
+                    float totalDur = Mathf.Max(0.1f, ln.Data.endTime - ln.Data.time);
+                    float progress = Mathf.Clamp01((_songTime - ln.Data.time) / totalDur);
+                    Vector2 p = SampleLongPath(ln.Data, progress);
+                    return new Vector2(Mathf.Clamp(p.x, -halfW, halfW), Mathf.Clamp(p.y, -halfH, halfH));
+                }
+            }
+
+            bool hasTarget = false;
+            Vector2 targetPos = lastPos;
+            float targetTime = float.MaxValue;
+
+            for (int i = 0; i < _liveNotes.Count; i++)
+            {
+                var ln = _liveNotes[i];
+                if (ln.JudgedStart || ln.Finished || ln.Data.hand != hand) continue;
+                if (ln.Data.time < targetTime)
+                {
+                    targetTime = ln.Data.time;
+                    targetPos = new Vector2(ln.Data.x, ln.Data.y);
+                    hasTarget = true;
+                }
+            }
+
+            if (!hasTarget && _currentChart != null && _currentChart.notes != null)
+            {
+                for (int i = _nextSpawnIdx; i < _currentChart.notes.Count; i++)
+                {
+                    var n = _currentChart.notes[i];
+                    if (n.hand == hand)
+                    {
+                        targetTime = n.time;
+                        targetPos = new Vector2(n.x, n.y);
+                        hasTarget = true;
+                        break;
+                    }
+                }
+            }
+
+            if (hasTarget)
+            {
+                float moveStart = Mathf.Max(lastTime, targetTime - 0.35f);
+                if (_songTime <= moveStart)
+                {
+                    return lastPos;
+                }
+                float frac = Mathf.Clamp01((_songTime - moveStart) / Mathf.Max(0.01f, targetTime - moveStart));
+                Vector2 p = Vector2.Lerp(lastPos, targetPos, Mathf.SmoothStep(0f, 1f, frac));
+                return new Vector2(Mathf.Clamp(p.x, -halfW, halfW), Mathf.Clamp(p.y, -halfH, halfH));
+            }
+
+            return lastPos;
+        }
+
+        private void ProcessAutoPlay(float halfW, float halfH, out bool leftHeld, out bool rightHeld)
+        {
+            _bluePos = ComputeAutoCursorForHand(0, _autoBlueLastPos, _autoBlueLastTime, halfW, halfH, out leftHeld);
+            _orangePos = ComputeAutoCursorForHand(1, _autoOrangeLastPos, _autoOrangeLastTime, halfW, halfH, out rightHeld);
+
+            if (leftHeld)
+            {
+                _autoBlueLastPos = _bluePos;
+                _autoBlueLastTime = _songTime;
+            }
+            if (rightHeld)
+            {
+                _autoOrangeLastPos = _orangePos;
+                _autoOrangeLastTime = _songTime;
+            }
+
+            for (int i = 0; i < _liveNotes.Count; i++)
+            {
+                var ln = _liveNotes[i];
+                if (ln.JudgedStart || ln.Finished || _songTime < ln.Data.time) continue;
+
+                var n = ln.Data;
+                var ntype = (RhythmNoteType)n.type;
+                bool isCritType = (ntype == RhythmNoteType.Critical || ntype == RhythmNoteType.LongEndCritical);
+                bool isLegacyLong = (ntype == RhythmNoteType.Long && n.longId <= 0);
+                Color noteColor = n.hand == 0 ? CyanNoteColor : YellowNoteColor;
+                Vector2 hitPos = new Vector2(n.x, n.y);
+
+                if (n.hand == 0)
+                {
+                    _bluePos = hitPos;
+                    _autoBlueLastPos = hitPos;
+                    _autoBlueLastTime = n.time;
+                    _bluePulse = 1f;
+                }
+                else
+                {
+                    _orangePos = hitPos;
+                    _autoOrangeLastPos = hitPos;
+                    _autoOrangeLastTime = n.time;
+                    _orangePulse = 1f;
+                }
+
+                ln.JudgedStart = true;
+                if (ntype == RhythmNoteType.LongStart && n.longId > 0)
+                {
+                    for (int s = 0; s < _liveLongSpans.Count; s++)
+                    {
+                        if (_liveLongSpans[s].LongId == n.longId)
+                        {
+                            _liveLongSpans[s].StartJudged = true;
+                            break;
+                        }
+                    }
+                    if (n.hand == 0) leftHeld = true;
+                    else rightHeld = true;
+                }
+
+                RegisterJudge(hitPos, _judgePerfectSprite, _perfectMilli, ref _perfectCount, isCritType);
+                SpawnBurst(hitPos, noteColor, 91f, 0.24f, isCritType);
+
+                if (isLegacyLong)
+                {
+                    ln.Holding = true;
+                    if (ln.HeadRect != null) ln.HeadRect.gameObject.SetActive(false);
+                    if (ln.ApproachRect != null) ln.ApproachRect.gameObject.SetActive(false);
+                    if (ln.TrackOrbImage != null) ln.TrackOrbImage.gameObject.SetActive(true);
+                    SetSegmentsBrightness(ln.Segments, n.hand, 1.0f);
+                    if (n.hand == 0) leftHeld = true;
+                    else rightHeld = true;
+                }
+                else
+                {
+                    ln.Finished = true;
+                }
+            }
+        }
+
+        private void FinishAutoPlaySong()
+        {
+            int finalMilli = GetCurrentScoreMilli();
+            float achPercent = finalMilli / 1000f;
+            int denom = Mathf.Max(1, _totalScoreNotes);
+
+            _pendingFinishResult = new RhythmResultData
+            {
+                SongId = _currentSong != null ? _currentSong.id : "pikaMusic",
+                SongTitle = _currentSong != null && !string.IsNullOrEmpty(_currentSong.title) ? _currentSong.title : "ティルリア",
+                Difficulty = _currentDifficulty,
+                Score = finalMilli,
+                MaxCombo = _maxCombo,
+                PerfectCount = _perfectCount,
+                CriticalPerfectCount = 0,
+                GreatCount = _greatCount,
+                GoodCount = _goodCount,
+                MissCount = _missCount,
+                TotalNotes = denom,
+                AchievementPercent = achPercent
+            };
+
+            CompleteFinishSong();
+        }
+
         private void TryHitHand(int hand, Vector2 cursorPos, bool isOppositeCritClick)
         {
             LiveNote best = null;
@@ -1107,7 +1321,7 @@ namespace DoubleMouse
 
                 if (!ln.JudgedStart)
                 {
-                    if (ntype == RhythmNoteType.LongMid || ntype == RhythmNoteType.LongEnd)
+                    if (!_autoPlay && (ntype == RhythmNoteType.LongMid || ntype == RhythmNoteType.LongEnd))
                     {
                         bool held = n.hand == 0 ? leftPrimaryHeld : rightPrimaryHeld;
                         Vector2 cursorPos = n.hand == 0 ? _bluePos : _orangePos;
@@ -2553,6 +2767,7 @@ namespace DoubleMouse
         {
             _isFinishBannerActive = false;
             _isPlaying = false;
+            _autoPlay = false;
             if (_countdownDimOverlay != null) _countdownDimOverlay.gameObject.SetActive(false);
             if (_finishFxRoot != null) _finishFxRoot.SetActive(false);
             if (_countdownImage != null)
