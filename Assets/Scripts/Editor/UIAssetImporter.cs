@@ -22,11 +22,13 @@ namespace DoubleMouse.Editor
             importer.wrapMode = TextureWrapMode.Clamp;
             importer.alphaIsTransparency = true;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
-            if (isJacket && (assetPath.EndsWith("_anim.png") || assetPath.EndsWith("/atlasMusic.png") || assetPath.EndsWith("/atlasMusic_frame.png")))
+            if (isJacket && (assetPath.EndsWith("_anim.png")
+                || assetPath.EndsWith("/atlasMusic.png") || assetPath.EndsWith("/atlasMusic_frame.png")
+                || assetPath.EndsWith("/0xBIT.png") || assetPath.EndsWith("/0xBIT_frame.png")))
             {
                 importer.filterMode = FilterMode.Point;
             }
-            if (isJacket && assetPath.EndsWith("/atlasMusic_frame.png"))
+            if (isJacket && (assetPath.EndsWith("/atlasMusic_frame.png") || assetPath.EndsWith("/0xBIT_frame.png")))
             {
                 importer.isReadable = true;
             }

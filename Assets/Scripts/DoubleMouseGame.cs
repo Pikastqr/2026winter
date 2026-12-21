@@ -2150,6 +2150,20 @@ namespace DoubleMouse
             _titlePermWarningBox = CreatePermissionWarningBox(_titlePanel.transform, new Vector2(0f, -405f));
         }
 
+        private void SelectRandomSongForTitleEntry()
+        {
+            ReloadSongList();
+            if (_songs != null && _songs.Count > 0)
+            {
+                _selectedSongIndex = UnityEngine.Random.Range(0, _songs.Count);
+                if (CurrentSong != null && !CurrentSong.hidden)
+                {
+                    _lastNonHiddenSongId = CurrentSong.id;
+                    PlayerPrefs.SetString(LastSongIdKey, CurrentSong.id);
+                }
+            }
+        }
+
         private void UpdateTitleScreen()
         {
             _titleBgFx?.Tick(Time.unscaledDeltaTime);
@@ -2196,6 +2210,7 @@ namespace DoubleMouse
                 {
                     _titleBlinkActive = false;
                     if (_titleDoubleClickImage != null) _titleDoubleClickImage.color = Color.white;
+                    SelectRandomSongForTitleEntry();
                     StartScreenTransition(ScreenState.SongSelect, CurrentSong, _selectedDifficulty);
                 }
                 return;
