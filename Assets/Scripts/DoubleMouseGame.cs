@@ -2757,18 +2757,16 @@ namespace DoubleMouse
             }
         }
 
-        private static void UpdateJacketEffectBob(JacketSlot slot, ref float phase, bool active)
+        private static void ApplyJacketEffectBob(JacketSlot slot, float phase, bool active)
         {
             if (slot == null) return;
             if (!active || (!slot.HasEffect && !slot.HasEffect2))
             {
-                phase = 0f;
                 if (slot.EffectRect != null) slot.EffectRect.anchoredPosition = Vector2.zero;
                 if (slot.Effect2Rect != null) slot.Effect2Rect.anchoredPosition = Vector2.zero;
                 return;
             }
 
-            phase += Time.deltaTime;
             float omega = (Mathf.PI * 2f) / JacketEffectBobPeriod;
             float travel = slot.StarSize * JacketEffectBobTravelRatio;
             float yA = slot.HasEffect
@@ -2780,6 +2778,20 @@ namespace DoubleMouse
                 : 0f;
             if (slot.EffectRect != null) slot.EffectRect.anchoredPosition = new Vector2(0f, yA);
             if (slot.Effect2Rect != null) slot.Effect2Rect.anchoredPosition = new Vector2(0f, yB);
+        }
+
+        private static void UpdateJacketEffectBob(JacketSlot slot, ref float phase, bool active)
+        {
+            if (slot == null) return;
+            if (!active || (!slot.HasEffect && !slot.HasEffect2))
+            {
+                phase = 0f;
+                ApplyJacketEffectBob(slot, 0f, false);
+                return;
+            }
+
+            phase += Time.deltaTime;
+            ApplyJacketEffectBob(slot, phase, true);
         }
 
         private void CycleDifficulty(int delta)
@@ -2805,6 +2817,7 @@ namespace DoubleMouse
                 : _songs[(oldCur + 1) % oldCount];
 
             ApplySongToJacketSlot(_outgoingJacketSlot, exitingSong, Color.white);
+            ApplyJacketEffectBob(_outgoingJacketSlot, _centerEffectPhase, true);
             if (_outgoingJacketRoot != null)
             {
                 _outgoingJacketRoot.gameObject.SetActive(true);
@@ -2822,7 +2835,6 @@ namespace DoubleMouse
             _carouselSlideDir = delta > 0 ? -1 : 1;
             _carouselSlideTimer = 0f;
             _carouselPopAnim = 1f;
-            _centerEffectPhase = 0f;
             RefreshSongSelectVisuals(false);
             ApplyCarouselSlideLayout(0f);
             if (_screen == ScreenState.SongSelect && _transitionPhase == TransitionPhase.None)
@@ -2867,6 +2879,9 @@ namespace DoubleMouse
                 ApplySongToJacketSlot(_centerJacketSlot, curSong, Color.white);
                 ApplySongToJacketSlot(_leftJacketSlot, prevSong, Color.white);
                 ApplySongToJacketSlot(_rightJacketSlot, nextSong, Color.white);
+                ApplyJacketEffectBob(_centerJacketSlot, _centerEffectPhase, true);
+                ApplyJacketEffectBob(_leftJacketSlot, _centerEffectPhase, true);
+                ApplyJacketEffectBob(_rightJacketSlot, _centerEffectPhase, true);
 
                 var chart = ChartDatabase.LoadChart(curSong, _selectedDifficulty);
                 float bpm = chart != null && chart.bpm > 1f ? chart.bpm : curSong.bpm;
@@ -2942,12 +2957,16 @@ namespace DoubleMouse
                 _centerJacketRoot.localScale = Vector3.one;
             }
 
-            UpdateJacketEffectBob(_centerJacketSlot, ref _centerEffectPhase, _carouselSlideDir == 0);
+            _centerEffectPhase += Time.deltaTime;
+            ApplyJacketEffectBob(_centerJacketSlot, _centerEffectPhase, true);
+            ApplyJacketEffectBob(_leftJacketSlot, _centerEffectPhase, true);
+            ApplyJacketEffectBob(_rightJacketSlot, _centerEffectPhase, true);
             UpdateJacketFrameAnim(_centerJacketSlot);
             UpdateJacketFrameAnim(_leftJacketSlot);
             UpdateJacketFrameAnim(_rightJacketSlot);
             if (_carouselSlideDir != 0)
             {
+                ApplyJacketEffectBob(_outgoingJacketSlot, _centerEffectPhase, true);
                 UpdateJacketFrameAnim(_outgoingJacketSlot);
             }
 
